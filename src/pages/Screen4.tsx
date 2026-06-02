@@ -3275,6 +3275,40 @@ export default function Screen4() {
 </section>
 )}
 
+{/* Personal consultation CTA */}
+<section style={{
+  background: 'linear-gradient(135deg, #eff6ff 0%, #f0f9ff 100%)',
+  border: '1px solid #bfdbfe',
+  borderRadius: 14,
+  padding: '22px 24px',
+  margin: '0 0 16px',
+}}>
+  <div style={{ display: 'flex', gap: 14, alignItems: 'flex-start' }}>
+    <span style={{ fontSize: 26, lineHeight: 1, flexShrink: 0 }}>💬</span>
+    <div style={{ flex: 1 }}>
+      <div style={{ fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: 15.5, color: 'var(--navy-800)', marginBottom: 8 }}>
+        Du möchtest deine Ergebnisse mit einer Fachperson besprechen?
+      </div>
+      <p style={{ fontSize: 13.5, color: 'var(--ink-600)', lineHeight: 1.65, margin: '0 0 16px' }}>
+        WealthWise gibt dir eine erste Orientierung – ersetzt aber keine individuelle Beratung.
+        Gerade bei grösseren Entscheidungen (Frühpensionierung, Kapitalbezug, Steueroptimierung)
+        lohnt sich ein persönliches Gespräch.
+      </p>
+      <a
+        href="mailto:info@wealthwise.ch?subject=WealthWise%20%E2%80%93%20Erstgespr%C3%A4ch&body=Hallo%2C%20ich%20habe%20WealthWise%20getestet%20und%20w%C3%BCrde%20gerne%20meine%20Ergebnisse%20besprechen."
+        style={{
+          display: 'inline-block', padding: '11px 22px',
+          background: 'var(--navy-700)', color: 'white',
+          borderRadius: 8, fontSize: 14, fontWeight: 600,
+          textDecoration: 'none', letterSpacing: '0.01em',
+        }}
+      >
+        Unverbindliches Erstgespräch vereinbaren
+      </a>
+    </div>
+  </div>
+</section>
+
 {/* Action buttons */}
 <section className="block">
   <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
