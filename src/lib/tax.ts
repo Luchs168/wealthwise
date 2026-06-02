@@ -178,8 +178,24 @@ export interface Deductions {
   pkContribution: number
   contribution3a: number
   berufsauslagen: number
-  versicherungsabzug: number
+  kkPraemien: number
+  eigenmietwert: number
+  hypothekarzinsen: number
+  liegenschaftsunterhalt: number
+  verheiratetenabzug: number
+  kinderabzug: number
+  zweiverdienerabzug: number
   total: number
+}
+
+export interface DeductionOpts {
+  hasProperty?: boolean
+  steuerwert?: number
+  mortgage?: number
+  hypothekZinssatz?: number
+  canton?: string
+  numTaxChildren?: number
+  bothWorking?: boolean
 }
 
 export function calculateDeductions(
@@ -188,24 +204,46 @@ export function calculateDeductions(
   yearly3a: number,
   has3a: boolean,
   status: TaxCivilStatus,
+  opts: DeductionOpts = {},
 ): Deductions {
-  const ahvALV = Math.round(grossIncome * 0.064)       // AHV 5.3% + ALV 1.1%
-  const coordinated = Math.max(0, grossIncome - 25725) // BVG Koordinationsabzug 2026
+  const married = isMarried(status)
+  const ahvALV = Math.round(grossIncome * 0.064)
+  const coordinated = Math.max(0, grossIncome - 25725)
   const pkContribution = hasPK ? Math.round(coordinated * 0.085) : 0
   const contribution3a = has3a ? Math.min(yearly3a, SAEULE_3A_2025.MAX_BEITRAG_MIT_PK) : 0
   const berufsauslagen = Math.min(4000, Math.max(2000, Math.round(grossIncome * 0.03)))
-  const versicherungsabzug = isMarried(status) ? 5600 : 2800
+  const kkPraemien = married ? 6000 : 3500
 
-  const raw = ahvALV + pkContribution + contribution3a + berufsauslagen + versicherungsabzug
-  const total = Math.min(raw, Math.round(grossIncome * 0.50))
+  const emwRate = EIGENMIETWERT_RATES[opts.canton ?? 'ZH'] ?? 0.035
+  const eigenmietwert = (opts.hasProperty && (opts.steuerwert ?? 0) > 0)
+    ? Math.round(opts.steuerwert! * emwRate) : 0
+  const hypothekarzinsen = (opts.hasProperty && (opts.mortgage ?? 0) > 0 && (opts.hypothekZinssatz ?? 0) > 0)
+    ? Math.round(opts.mortgage! * (opts.hypothekZinssatz! / 100)) : 0
+  const liegenschaftsunterhalt = Math.round(eigenmietwert * 0.10)
 
-  return { ahvALV, pkContribution, contribution3a, berufsauslagen, versicherungsabzug, total }
+  const verheiratetenabzug = married ? 2600 : 0
+  const kinderabzug = (opts.numTaxChildren ?? 0) * 6600
+  const zweiverdienerabzug = (married && opts.bothWorking) ? 8000 : 0
+
+  const adjustedGross = grossIncome + eigenmietwert
+  const raw = ahvALV + pkContribution + contribution3a + berufsauslagen
+    + kkPraemien + hypothekarzinsen + liegenschaftsunterhalt
+    + verheiratetenabzug + kinderabzug + zweiverdienerabzug
+  const total = Math.min(raw, Math.round(adjustedGross * 0.75))
+
+  return {
+    ahvALV, pkContribution, contribution3a, berufsauslagen,
+    kkPraemien, eigenmietwert, hypothekarzinsen, liegenschaftsunterhalt,
+    verheiratetenabzug, kinderabzug, zweiverdienerabzug, total,
+  }
 }
 
 // ─── Main Income Tax Result ────────────────────────────────────────────────────
 
 export interface IncomeTaxResult {
   grossIncome: number
+  eigenmietwert: number
+  adjustedGrossIncome: number
   deductions: Deductions
   taxableIncome: number
   federalTax: number
@@ -227,9 +265,11 @@ export function calculateIncomeTax(
   has3a: boolean,
   kirchensteuer: boolean,
   konfession?: KonfessionType,
+  opts: DeductionOpts = {},
 ): IncomeTaxResult {
-  const deductions = calculateDeductions(grossIncome, hasPK, yearly3a, has3a, status)
-  const taxableIncome = Math.max(0, grossIncome - deductions.total)
+  const deductions = calculateDeductions(grossIncome, hasPK, yearly3a, has3a, status, { canton, ...opts })
+  const adjustedGrossIncome = grossIncome + deductions.eigenmietwert
+  const taxableIncome = Math.max(0, adjustedGrossIncome - deductions.total)
 
   const federalTax = calculateFederalTax(taxableIncome, status)
   const cantonalTax = calculateCantonalTax(taxableIncome, canton, status)
@@ -247,13 +287,15 @@ export function calculateIncomeTax(
 
   return {
     grossIncome,
+    eigenmietwert: deductions.eigenmietwert,
+    adjustedGrossIncome,
     deductions,
     taxableIncome,
     federalTax,
     cantonalTax,
     churchTax,
     totalTax,
-    effectiveRate: grossIncome > 0 ? totalTax / grossIncome : 0,
+    effectiveRate: adjustedGrossIncome > 0 ? totalTax / adjustedGrossIncome : 0,
     effectiveRateOnTaxable: taxableIncome > 0 ? totalTax / taxableIncome : 0,
     marginalRate,
     netIncome: Math.max(0, grossIncome - totalTax - deductions.ahvALV - deductions.pkContribution),
@@ -263,8 +305,21 @@ export function calculateIncomeTax(
 // ─── Retirement Income Tax ────────────────────────────────────────────────────
 // AHV + PK rente are fully taxable; no employment deductions apply
 
+export interface RetirementDeductions {
+  kkPraemien: number
+  eigenmietwert: number
+  hypothekarzinsen: number
+  liegenschaftsunterhalt: number
+  verheiratetenabzug: number
+  kinderabzug: number
+  total: number
+}
+
 export interface RetirementTaxResult {
   grossAnnualIncome: number
+  eigenmietwert: number
+  adjustedGrossIncome: number
+  deductions: RetirementDeductions
   taxableIncome: number
   federalTax: number
   cantonalTax: number
@@ -275,6 +330,14 @@ export interface RetirementTaxResult {
   marginalRate: number
 }
 
+export interface RetirementTaxOpts {
+  hasProperty?: boolean
+  steuerwert?: number
+  mortgage?: number
+  hypothekZinssatz?: number
+  numTaxChildren?: number
+}
+
 export function calculateRetirementTax(
   ahvMonthly: number,
   pkMonthly: number,
@@ -282,13 +345,33 @@ export function calculateRetirementTax(
   status: TaxCivilStatus,
   kirchensteuer: boolean,
   konfession?: KonfessionType,
+  opts: RetirementTaxOpts = {},
 ): RetirementTaxResult {
-  const ahvYearly = ahvMonthly * 13  // incl. 13th AHV pension
+  const ahvYearly = ahvMonthly * 13
   const pkYearly = pkMonthly * 12
   const gross = ahvYearly + pkYearly
+  const married = isMarried(status)
 
-  const versicherungsabzug = isMarried(status) ? 5600 : 2800
-  const taxableIncome = Math.max(0, gross - versicherungsabzug)
+  const emwRate = EIGENMIETWERT_RATES[canton] ?? 0.035
+  const eigenmietwert = (opts.hasProperty && (opts.steuerwert ?? 0) > 0)
+    ? Math.round(opts.steuerwert! * emwRate) : 0
+  const hypothekarzinsen = (opts.hasProperty && (opts.mortgage ?? 0) > 0 && (opts.hypothekZinssatz ?? 0) > 0)
+    ? Math.round(opts.mortgage! * (opts.hypothekZinssatz! / 100)) : 0
+  const liegenschaftsunterhalt = Math.round(eigenmietwert * 0.10)
+
+  const kkPraemien = married ? 6000 : 3500
+  const verheiratetenabzug = married ? 2600 : 0
+  const kinderabzug = (opts.numTaxChildren ?? 0) * 6600
+
+  const deductionsTotal = kkPraemien + hypothekarzinsen + liegenschaftsunterhalt
+    + verheiratetenabzug + kinderabzug
+  const deductions: RetirementDeductions = {
+    kkPraemien, eigenmietwert, hypothekarzinsen, liegenschaftsunterhalt,
+    verheiratetenabzug, kinderabzug, total: deductionsTotal,
+  }
+
+  const adjustedGrossIncome = gross + eigenmietwert
+  const taxableIncome = Math.max(0, adjustedGrossIncome - deductionsTotal)
 
   const federalTax = calculateFederalTax(taxableIncome, status)
   const cantonalTax = calculateCantonalTax(taxableIncome, canton, status)
@@ -303,13 +386,16 @@ export function calculateRetirementTax(
 
   return {
     grossAnnualIncome: gross,
+    eigenmietwert,
+    adjustedGrossIncome,
+    deductions,
     taxableIncome,
     federalTax,
     cantonalTax,
     churchTax,
     totalTax,
     monthlyTax: Math.round(totalTax / 12),
-    effectiveRate: gross > 0 ? totalTax / gross : 0,
+    effectiveRate: adjustedGrossIncome > 0 ? totalTax / adjustedGrossIncome : 0,
     marginalRate,
   }
 }
@@ -465,8 +551,8 @@ export function calculateRenteVsKapital(
   const capitalTax = capitalTaxResult.totalTax
 
   const pkYearly = pkMonthlyRente * 12
-  const versicherungsabzug = isMarried(status) ? 5600 : 2800
-  const baseIncome = Math.max(0, otherAnnualIncome - versicherungsabzug)
+  const kkPraemien = isMarried(status) ? 6000 : 3500
+  const baseIncome = Math.max(0, otherAnnualIncome - kkPraemien)
   const withIncome = baseIncome + pkYearly
 
   const taxBase = calculateFederalTax(baseIncome, status) + calculateCantonalTax(baseIncome, canton, status)

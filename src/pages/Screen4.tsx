@@ -261,8 +261,10 @@ export default function Screen4() {
     return Math.round((p1.fzBalance || 0) * Math.pow(1 + fzRate, yearsToRet))
   }, [p1.hasFZ, p1.fzBalance, p1.fzInvestmentType, ra1, currentAge1])
 
+  const currentYear = new Date().getFullYear()
+  const retirementYear = currentYear + Math.max(1, ra1 - currentAge1)
+
   // Life events integration
-  const retirementYear = new Date().getFullYear() + Math.max(1, ra1 - currentAge1)
   const eventsImpact = useMemo(
     () => getEventImpactSummary(lifeEvents, retirementYear),
     [lifeEvents, retirementYear],
@@ -314,9 +316,21 @@ export default function Screen4() {
   // where analysis.monthlyIncome.total could briefly be 0 during React re-renders
   const effectiveMonthlyIncome = Math.max(analysis.monthlyIncome.total, ahvMonthlyInkl13 + displayPkMonthly)
 
+  const numTaxChildrenWorking = children.filter(c => {
+    const yr = parseInt(String(c.year))
+    return !isNaN(yr) && yr + 25 >= currentYear
+  }).length
+  const numTaxChildrenRetirement = children.filter(c => {
+    const yr = parseInt(String(c.year))
+    return !isNaN(yr) && yr + 25 >= retirementYear
+  }).length
+  const bothWorking = !!(p1.income && p1.income > 0 && p2 && (p2.income || 0) > 0)
+  const steuerwertForTax = property.has
+    ? (property.steuerwert > 0 ? property.steuerwert : Math.round((property.value || 0) * 0.7))
+    : 0
+
   const incomeTax1 = useMemo(() => {
     const isCouple = taxStatus === 'verheiratet'
-    // For married couples: joint taxation on combined income (Zusammenveranlagung)
     const grossIncome = isCouple && p2
       ? (p1.income || 0) + (p2.income || 0)
       : (p1.income || 0)
@@ -324,13 +338,29 @@ export default function Screen4() {
     const yearly3aCombined = isCouple ? (p1.yearly3a ?? 0) + (p2?.yearly3a ?? 0) : (p1.yearly3a ?? 0)
     const has3aCombined = isCouple ? (p1.has3a || !!(p2?.has3a)) : p1.has3a
     const hasPKCombined = isCouple ? (p1.hasPK || !!(p2?.hasPK)) : p1.hasPK
-    return calculateIncomeTax(grossIncome, canton, taxStatus, hasPKCombined, yearly3aCombined, has3aCombined, kirchensteuer, konfession)
-  }, [p1.income, p1.yearly3a, p1.has3a, p1.hasPK, p2, canton, taxStatus, kirchensteuer, konfession])
+    return calculateIncomeTax(grossIncome, canton, taxStatus, hasPKCombined, yearly3aCombined, has3aCombined, kirchensteuer, konfession, {
+      hasProperty: property.has,
+      steuerwert: steuerwertForTax,
+      mortgage: property.mortgage,
+      hypothekZinssatz: property.hypothekZinssatz ?? 1.5,
+      numTaxChildren: numTaxChildrenWorking,
+      bothWorking,
+    })
+  }, [p1.income, p1.yearly3a, p1.has3a, p1.hasPK, p2, canton, taxStatus, kirchensteuer, konfession,
+      property.has, steuerwertForTax, property.mortgage, property.hypothekZinssatz,
+      numTaxChildrenWorking, bothWorking])
 
   // Household retirement tax: uses combined AHV (post-plafonierung) + combined PK
   const retirementTax1 = useMemo(() =>
-    calculateRetirementTax(analysis.ahv.combinedMonthly, displayPkMonthly, canton, taxStatus, kirchensteuer, konfession)
-  , [analysis.ahv.combinedMonthly, displayPkMonthly, canton, taxStatus, kirchensteuer, konfession])
+    calculateRetirementTax(analysis.ahv.combinedMonthly, displayPkMonthly, canton, taxStatus, kirchensteuer, konfession, {
+      hasProperty: property.has,
+      steuerwert: steuerwertForTax,
+      mortgage: property.mortgage,
+      hypothekZinssatz: property.hypothekZinssatz ?? 1.5,
+      numTaxChildren: numTaxChildrenRetirement,
+    })
+  , [analysis.ahv.combinedMonthly, displayPkMonthly, canton, taxStatus, kirchensteuer, konfession,
+     property.has, steuerwertForTax, property.mortgage, property.hypothekZinssatz, numTaxChildrenRetirement])
 
   const capitalTaxResult = useMemo(() => {
     if (!p1.hasPK || pkChoice === 'rente' || !p1.pkCapital) return null
@@ -732,8 +762,6 @@ export default function Screen4() {
   const verdictBorder = displayVerdict === 'green' ? 'var(--green-200)' : displayVerdict === 'yellow' ? '#fde68a' : '#fecaca'
 
   const coveragePct = monthlyBudget > 0 ? Math.round((effectiveMonthlyIncome / monthlyBudget) * 100) : 0
-
-  const currentYear = useMemo(() => new Date().getFullYear(), [])
 
   const [chartFromAge, setChartFromAge] = useState(currentAge1)
   const [chartToAge, setChartToAge] = useState(95)
@@ -2670,7 +2698,7 @@ export default function Screen4() {
     </table>
   </div>
   <div style={{ marginTop: 10, padding: '10px 14px', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 8, fontSize: 12, color: '#92400e' }}>
-    <strong>Hinweis:</strong> Steuern basieren auf der Sätzchen-Methode und ESTV-Richtwerten für Kanton {CANTON_NAMES[canton] || canton}. PK-Kapital wird im Pensionierungsjahr bezogen, 3a und FZ möglichst gestaffelt in Vorjahren.
+    <strong>Hinweis:</strong> Steuern basieren auf der Sätzchen-Methode und ESTV-Richtwerten für Kanton {CANTON_NAMES[canton] || canton}. PK-Kapital wird im Pensionierungsjahr bezogen, 3a und FZ möglichst gestaffelt in Vorjahren. Die Steuerberechnung verwendet vereinfachte Pauschalabzüge. Die tatsächlichen Abzüge können je nach individueller Situation abweichen.
   </div>
 </section>
 )}
@@ -2787,6 +2815,12 @@ export default function Screen4() {
                       <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '5px 16px', fontSize: 13, marginBottom: 14 }}>
                         <span style={{ color: 'var(--ink-700)', fontWeight: 500 }}>Bruttoeinkommen</span>
                         <span style={{ fontWeight: 600, textAlign: 'right' }}>CHF {fmtCHF(incomeTax1.grossIncome)}</span>
+                        {incomeTax1.eigenmietwert > 0 && (<>
+                          <span style={{ color: 'var(--ink-500)', paddingLeft: 12 }}>+ Eigenmietwert</span>
+                          <span style={{ textAlign: 'right', color: 'var(--ink-600)' }}>+ CHF {fmtCHF(incomeTax1.eigenmietwert)}</span>
+                          <span style={{ color: 'var(--ink-700)', fontWeight: 500 }}>Gesamteinkommen</span>
+                          <span style={{ fontWeight: 600, textAlign: 'right' }}>CHF {fmtCHF(incomeTax1.adjustedGrossIncome)}</span>
+                        </>)}
                         <span style={{ color: 'var(--ink-500)', paddingLeft: 12 }}>− AHV/ALV-Beiträge</span>
                         <span style={{ textAlign: 'right', color: 'var(--ink-600)' }}>− CHF {fmtCHF(incomeTax1.deductions.ahvALV)}</span>
                         <span style={{ color: 'var(--ink-500)', paddingLeft: 12 }}>− PK-Beiträge</span>
@@ -2795,8 +2829,28 @@ export default function Screen4() {
                         <span style={{ textAlign: 'right', color: 'var(--ink-600)' }}>− CHF {fmtCHF(incomeTax1.deductions.contribution3a)}</span>
                         <span style={{ color: 'var(--ink-500)', paddingLeft: 12 }}>− Berufsauslagen</span>
                         <span style={{ textAlign: 'right', color: 'var(--ink-600)' }}>− CHF {fmtCHF(incomeTax1.deductions.berufsauslagen)}</span>
-                        <span style={{ color: 'var(--ink-500)', paddingLeft: 12 }}>− Versicherungsabzug</span>
-                        <span style={{ textAlign: 'right', color: 'var(--ink-600)' }}>− CHF {fmtCHF(incomeTax1.deductions.versicherungsabzug)}</span>
+                        {incomeTax1.deductions.hypothekarzinsen > 0 && (<>
+                          <span style={{ color: 'var(--ink-500)', paddingLeft: 12 }}>− Hypothekarzinsen</span>
+                          <span style={{ textAlign: 'right', color: 'var(--ink-600)' }}>− CHF {fmtCHF(incomeTax1.deductions.hypothekarzinsen)}</span>
+                        </>)}
+                        {incomeTax1.deductions.liegenschaftsunterhalt > 0 && (<>
+                          <span style={{ color: 'var(--ink-500)', paddingLeft: 12 }}>− Liegenschaftsunterhalt (pauschal)</span>
+                          <span style={{ textAlign: 'right', color: 'var(--ink-600)' }}>− CHF {fmtCHF(incomeTax1.deductions.liegenschaftsunterhalt)}</span>
+                        </>)}
+                        <span style={{ color: 'var(--ink-500)', paddingLeft: 12 }}>− Versicherungen/KK-Prämien</span>
+                        <span style={{ textAlign: 'right', color: 'var(--ink-600)' }}>− CHF {fmtCHF(incomeTax1.deductions.kkPraemien)}</span>
+                        {incomeTax1.deductions.verheiratetenabzug > 0 && (<>
+                          <span style={{ color: 'var(--ink-500)', paddingLeft: 12 }}>− Verheiratetenabzug</span>
+                          <span style={{ textAlign: 'right', color: 'var(--ink-600)' }}>− CHF {fmtCHF(incomeTax1.deductions.verheiratetenabzug)}</span>
+                        </>)}
+                        {incomeTax1.deductions.zweiverdienerabzug > 0 && (<>
+                          <span style={{ color: 'var(--ink-500)', paddingLeft: 12 }}>− Zweiverdienerabzug</span>
+                          <span style={{ textAlign: 'right', color: 'var(--ink-600)' }}>− CHF {fmtCHF(incomeTax1.deductions.zweiverdienerabzug)}</span>
+                        </>)}
+                        {incomeTax1.deductions.kinderabzug > 0 && (<>
+                          <span style={{ color: 'var(--ink-500)', paddingLeft: 12 }}>− Kinderabzug</span>
+                          <span style={{ textAlign: 'right', color: 'var(--ink-600)' }}>− CHF {fmtCHF(incomeTax1.deductions.kinderabzug)}</span>
+                        </>)}
                         <span style={{ color: 'var(--navy-800)', fontWeight: 600, borderTop: '1px solid var(--ink-100)', paddingTop: 6 }}>Steuerbares Einkommen</span>
                         <span style={{ fontWeight: 700, textAlign: 'right', borderTop: '1px solid var(--ink-100)', paddingTop: 6 }}>CHF {fmtCHF(incomeTax1.taxableIncome)}</span>
                         <span style={{ color: 'var(--ink-500)', paddingLeft: 12 }}>Direkte Bundessteuer</span>
@@ -2844,8 +2898,30 @@ export default function Screen4() {
                       <span style={{ textAlign: 'right' }}>CHF {fmtCHF(ahvMonthly1 * 13)}/Jahr</span>
                       <span style={{ color: 'var(--ink-700)', fontWeight: 500 }}>PK-Rente</span>
                       <span style={{ textAlign: 'right' }}>CHF {fmtCHF(pkMonthlyForRente * 12)}/Jahr</span>
-                      <span style={{ color: 'var(--ink-500)', paddingLeft: 12 }}>− Versicherungsabzug</span>
-                      <span style={{ textAlign: 'right', color: 'var(--ink-600)' }}>− CHF {fmtCHF(Math.max(0, retirementTax1.grossAnnualIncome - retirementTax1.taxableIncome))}</span>
+                      {retirementTax1.eigenmietwert > 0 && (<>
+                        <span style={{ color: 'var(--ink-500)', paddingLeft: 12 }}>+ Eigenmietwert</span>
+                        <span style={{ textAlign: 'right', color: 'var(--ink-600)' }}>+ CHF {fmtCHF(retirementTax1.eigenmietwert)}</span>
+                        <span style={{ color: 'var(--ink-700)', fontWeight: 500 }}>Gesamteinkommen</span>
+                        <span style={{ textAlign: 'right' }}>CHF {fmtCHF(retirementTax1.adjustedGrossIncome)}/Jahr</span>
+                      </>)}
+                      <span style={{ color: 'var(--ink-500)', paddingLeft: 12 }}>− Versicherungen/KK-Prämien</span>
+                      <span style={{ textAlign: 'right', color: 'var(--ink-600)' }}>− CHF {fmtCHF(retirementTax1.deductions.kkPraemien)}</span>
+                      {retirementTax1.deductions.hypothekarzinsen > 0 && (<>
+                        <span style={{ color: 'var(--ink-500)', paddingLeft: 12 }}>− Hypothekarzinsen</span>
+                        <span style={{ textAlign: 'right', color: 'var(--ink-600)' }}>− CHF {fmtCHF(retirementTax1.deductions.hypothekarzinsen)}</span>
+                      </>)}
+                      {retirementTax1.deductions.liegenschaftsunterhalt > 0 && (<>
+                        <span style={{ color: 'var(--ink-500)', paddingLeft: 12 }}>− Liegenschaftsunterhalt (pauschal)</span>
+                        <span style={{ textAlign: 'right', color: 'var(--ink-600)' }}>− CHF {fmtCHF(retirementTax1.deductions.liegenschaftsunterhalt)}</span>
+                      </>)}
+                      {retirementTax1.deductions.verheiratetenabzug > 0 && (<>
+                        <span style={{ color: 'var(--ink-500)', paddingLeft: 12 }}>− Verheiratetenabzug</span>
+                        <span style={{ textAlign: 'right', color: 'var(--ink-600)' }}>− CHF {fmtCHF(retirementTax1.deductions.verheiratetenabzug)}</span>
+                      </>)}
+                      {retirementTax1.deductions.kinderabzug > 0 && (<>
+                        <span style={{ color: 'var(--ink-500)', paddingLeft: 12 }}>− Kinderabzug</span>
+                        <span style={{ textAlign: 'right', color: 'var(--ink-600)' }}>− CHF {fmtCHF(retirementTax1.deductions.kinderabzug)}</span>
+                      </>)}
                       <span style={{ color: 'var(--navy-800)', fontWeight: 600, borderTop: '1px solid var(--ink-100)', paddingTop: 6 }}>Steuerbares Einkommen</span>
                       <span style={{ fontWeight: 700, textAlign: 'right', borderTop: '1px solid var(--ink-100)', paddingTop: 6 }}>CHF {fmtCHF(retirementTax1.taxableIncome)}</span>
                       <span style={{ color: 'var(--ink-500)', paddingLeft: 12 }}>Direkte Bundessteuer</span>
