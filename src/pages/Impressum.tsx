@@ -22,19 +22,34 @@ export default function Impressum() {
         <h1 style={{ fontFamily: 'var(--font-display)', fontWeight: 600, fontSize: 44, lineHeight: 1.1, letterSpacing: '-.02em', margin: '0 0 12px', color: 'var(--navy-900)' }}>
           Impressum
         </h1>
-        <p style={{ fontSize: 18, color: 'var(--ink-500)', margin: '0 0 40px' }}>
+        <p style={{ fontSize: 18, color: 'var(--ink-500)', margin: '0 0 28px' }}>
           Angaben gemäss DSG und den anwendbaren Informationspflichten.
         </p>
+
+        {/* Forschungsprototyp-Disclaimer */}
+        <div style={{ background: '#fffbeb', border: '2px solid #f59e0b', borderRadius: 14, padding: '20px 24px', margin: '0 0 28px', display: 'flex', gap: 14, alignItems: 'flex-start' }}>
+          <div style={{ fontSize: 22, flexShrink: 0 }}>⚠️</div>
+          <div>
+            <div style={{ fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: 16, color: '#92400e', marginBottom: 6 }}>
+              Forschungsprototyp
+            </div>
+            <div style={{ fontSize: 14, color: '#78350f', lineHeight: 1.6 }}>
+              Dieser Service wurde im Rahmen einer Masterarbeit an der FHNW entwickelt und dient ausschliesslich zu Demonstrations- und Forschungszwecken. WealthWise bietet keine Finanzberatung und übernimmt keine Haftung für die Richtigkeit der Berechnungen.
+            </div>
+          </div>
+        </div>
 
         <h2 style={{ fontFamily: 'var(--font-display)', fontWeight: 600, fontSize: 22, letterSpacing: '-.01em', color: 'var(--navy-900)', margin: '40px 0 12px' }}>
           Betreiber
         </h2>
         <div style={{ background: 'var(--surface)', border: '1px solid var(--ink-200)', borderRadius: 14, padding: '22px 24px', margin: '20px 0' }}>
           <dl style={{ margin: 0 }}>
-            <dt style={{ fontFamily: 'var(--font-mono)', fontSize: 11, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--ink-500)', marginBottom: 4 }}>Firma</dt>
-            <dd style={{ margin: '0 0 16px', color: 'var(--ink-900)', fontSize: 16 }}>WealthWise</dd>
-            <dt style={{ fontFamily: 'var(--font-mono)', fontSize: 11, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--ink-500)', marginBottom: 4 }}>Adresse</dt>
-            <dd style={{ margin: '0 0 16px', color: 'var(--ink-900)', fontSize: 16 }}>8808 Pfäffikon SZ · Schweiz</dd>
+            <dt style={{ fontFamily: 'var(--font-mono)', fontSize: 11, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--ink-500)', marginBottom: 4 }}>Projekt</dt>
+            <dd style={{ margin: '0 0 16px', color: 'var(--ink-900)', fontSize: 16 }}>WealthWise (Forschungsprototyp)</dd>
+            <dt style={{ fontFamily: 'var(--font-mono)', fontSize: 11, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--ink-500)', marginBottom: 4 }}>Verantwortlich</dt>
+            <dd style={{ margin: '0 0 16px', color: 'var(--ink-900)', fontSize: 16 }}>Linus Thalmann</dd>
+            <dt style={{ fontFamily: 'var(--font-mono)', fontSize: 11, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--ink-500)', marginBottom: 4 }}>Rahmen</dt>
+            <dd style={{ margin: '0 0 16px', color: 'var(--ink-900)', fontSize: 16 }}>Masterarbeit MAS Information Systems Management, FHNW 2026</dd>
             <dt style={{ fontFamily: 'var(--font-mono)', fontSize: 11, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--ink-500)', marginBottom: 4 }}>Kontakt</dt>
             <dd style={{ margin: 0, color: 'var(--ink-900)', fontSize: 16 }}>
               <a href="mailto:info@wealthwise.ch" style={{ color: 'var(--navy-700)' }}>info@wealthwise.ch</a>
@@ -49,10 +64,10 @@ export default function Impressum() {
           <b style={{ color: '#92400e' }}>Kein Finanzdienstleistungsangebot:</b> WealthWise ist ausdrücklich <strong>keine Finanzdienstleistung</strong> im Sinne des FIDLEG, keine persönliche Anlageempfehlung und keine Rechts- oder Steuerberatung. WealthWise ist ein Informations- und Berechnungswerkzeug zu Orientierungszwecken.
         </div>
         <p style={{ color: 'var(--ink-700)', margin: '0 0 14px' }}>
-          Die dargestellten Berechnungen sind Schätzungen auf Basis vereinfachter Modelle. Tatsächliche Beträge (AHV-Renten, PK-Leistungen, Steuern) können erheblich abweichen. WealthWise übernimmt keine Haftung für Entscheidungen, die auf Basis dieser Berechnungen getroffen werden. Ausgenommen bleibt die Haftung für Vorsatz und grobe Fahrlässigkeit (OR 100 Abs. 1).
+          Die dargestellten Berechnungen sind Schätzungen auf Basis vereinfachter Modelle. Tatsächliche Beträge (AHV-Renten, PK-Leistungen, Steuern) können erheblich abweichen. WealthWise übernimmt keine Haftung für Entscheidungen, die auf Basis dieser Berechnungen getroffen werden.
         </p>
         <p style={{ color: 'var(--ink-700)', margin: '0 0 14px' }}>
-          Für verbindliche Aussagen zu Ihrer Vorsorge, Ihren Steuern oder Ihrer finanziellen Situation konsultieren Sie bitte eine qualifizierte Fachperson (zugelassene/r Finanzberater/in, Steuerexpert/in oder Rechtsanwalt/Rechtsanwältin).
+          Für verbindliche Aussagen zu deiner Vorsorge, deinen Steuern oder deiner finanziellen Situation konsultiere bitte eine qualifizierte Fachperson (zugelassene/r Finanzberater/in, Steuerexpert/in oder Rechtsanwalt/Rechtsanwältin).
         </p>
 
         <h2 style={{ fontFamily: 'var(--font-display)', fontWeight: 600, fontSize: 22, letterSpacing: '-.01em', color: 'var(--navy-900)', margin: '40px 0 12px' }}>
