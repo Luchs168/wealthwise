@@ -270,34 +270,31 @@ export default function ChatPanel({ currentStep }: Props) {
         body: JSON.stringify({ messages: history, systemPrompt }),
       })
       const responseText = await res.text()
+      console.log('[Chat] status:', res.status, 'body:', responseText.substring(0, 300))
+
       if (!res.ok) {
-        console.error('[Chat] HTTP error', res.status, responseText)
-        let errorMsg = 'Entschuldigung, der Assistent ist momentan nicht verfügbar.'
-        try {
-          const errData = JSON.parse(responseText)
-          if (errData.error === 'API key not configured on server') {
-            errorMsg = 'Der Assistent ist noch nicht konfiguriert. Bitte wende dich an den Administrator (API-Key fehlt).'
-          }
-        } catch { /* ignore */ }
-        throw new Error(`HTTP ${res.status}: ${responseText}`)
+        let errDetail = `HTTP ${res.status}`
+        try { errDetail += ': ' + JSON.parse(responseText).error } catch { errDetail += ': ' + responseText.substring(0, 120) }
+        console.error('[Chat] error:', errDetail)
+        setMessages(m => [...m, {
+          role: 'assistant',
+          content: `Fehler: ${errDetail}`,
+          type: 'error',
+          ts: Date.now(),
+        }])
+        return
       }
+
       let data: { content?: Array<{ text: string }>; error?: unknown }
-      try {
-        data = JSON.parse(responseText)
-      } catch {
-        throw new Error('Ungültige Antwort vom Server')
-      }
-      if (data.error) {
-        console.error('[Chat] API error', data.error)
-        throw new Error(typeof data.error === 'string' ? data.error : 'API-Fehler')
-      }
-      const reply: string = data.content?.[0]?.text ?? 'Entschuldigung, ich konnte keine Antwort generieren.'
+      try { data = JSON.parse(responseText) } catch { throw new Error('Ungültige JSON-Antwort') }
+      if (data.error) throw new Error(String(data.error))
+      const reply: string = data.content?.[0]?.text ?? 'Keine Antwort erhalten.'
       setMessages(m => [...m, { role: 'assistant', content: reply, type: 'answer', ts: Date.now() }])
     } catch (err) {
-      console.error('[Chat] sendMessage error:', err)
+      console.error('[Chat] exception:', err)
       setMessages(m => [...m, {
         role: 'assistant',
-        content: 'Entschuldigung, der Assistent ist momentan nicht verfügbar. Versuche es später erneut.',
+        content: `Fehler: ${err instanceof Error ? err.message : String(err)}`,
         type: 'error',
         ts: Date.now(),
       }])
