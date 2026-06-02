@@ -140,10 +140,10 @@ export default function Datenschutz() {
 
         {/* Chatbot */}
         <h3 style={{ fontFamily: 'var(--font-display)', fontWeight: 600, fontSize: 18, color: 'var(--navy-900)', margin: '28px 0 10px' }}>
-          Hilfe-Assistent (Chatbot)
+          Hilfe-Assistent (Anthropic Claude)
         </h3>
-        <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 12, padding: '16px 20px', margin: '0 0 14px', color: '#14532d', fontSize: 15 }}>
-          <b style={{ color: '#15803d' }}>Keine externe Übertragung:</b> Der integrierte Hilfe-Assistent verwendet ausschliesslich vorprogrammierte Antworten. Es werden <strong>keine</strong> Daten an externe KI-Dienste (wie Anthropic, OpenAI oder andere) übermittelt. Die Antworten werden vollständig lokal in deinem Browser generiert.
+        <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 12, padding: '16px 20px', margin: '0 0 14px', color: '#78350f', fontSize: 15 }}>
+          <b style={{ color: '#92400e' }}>Externe Übertragung bei Nutzung des Assistenten:</b> Wenn du den Chat-Assistenten verwendest, werden deine Fragen sowie anonymisierte Finanzdaten (Einkommen, Vermögen, Alter, Kanton – <strong>keine</strong> Namen, AHV-Nummern oder vollständigen Identitätsmerkmale) an <strong>Anthropic (USA)</strong> übermittelt, um personalisierte Antworten zu generieren. Anthropic speichert diese Daten gemäss eigener Datenschutzrichtlinie nicht dauerhaft für Trainingszwecke. Die Übermittlung erfolgt verschlüsselt (HTTPS). Die Nutzung des Assistenten ist freiwillig.
         </div>
 
         {/* Section 3 */}
@@ -163,6 +163,13 @@ export default function Datenschutz() {
         </h3>
         <p style={{ color: 'var(--ink-700)', margin: '0 0 14px', lineHeight: 1.7 }}>
           Für die Steuerberechnung werden anonymisierte Daten (Einkommen, Vermögen, Kanton, Gemeinde, Zivilstand, Alter, Konfession) an den Schweizer Steuerrechner übermittelt. Es werden <strong>keine Namen, Adressen oder AHV-Nummern</strong> übertragen. Die Daten dienen ausschliesslich der einmaligen Berechnung und werden nicht gespeichert.
+        </p>
+
+        <h3 style={{ fontFamily: 'var(--font-display)', fontWeight: 600, fontSize: 18, color: 'var(--navy-900)', margin: '20px 0 10px' }}>
+          Hilfe-Assistent (Anthropic Claude)
+        </h3>
+        <p style={{ color: 'var(--ink-700)', margin: '0 0 14px', lineHeight: 1.7 }}>
+          Bei Nutzung des Chat-Assistenten werden deine Fragen sowie anonymisierte Finanzdaten (Einkommen, Vermögen, Alter, Kanton – keine Namen oder AHV-Nummern) an <strong>Anthropic, Inc. (USA)</strong> übermittelt, um personalisierte Antworten zu generieren. Anthropic speichert diese Daten nicht dauerhaft für Trainingszwecke. Die Datenübertragung in die USA erfolgt auf Basis der Standardvertragsklauseln (SCCs). Die Nutzung des Assistenten ist freiwillig – alle anderen Funktionen von WealthWise arbeiten ohne externe KI-Dienste.
         </p>
 
         {/* Section 4 */}
