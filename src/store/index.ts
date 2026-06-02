@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { LifeEvent } from '../types/lifeEvents'
+import type { KonfessionType } from '../lib/tax'
 
 export type CivilStatus = 'ledig' | 'verheiratet' | 'partnerschaft' | 'geschieden' | 'verwitwet'
 export type Gender = 'm' | 'f'
@@ -140,6 +141,7 @@ export interface WealthWiseState {
 
   // Tax
   kirchensteuer: boolean
+  konfession: KonfessionType
 
   // Wertschriften investment profile (separate from riskProfile)
   wealthInvestmentProfile: 'konto' | 'conservative' | 'balanced' | 'growth' | 'aggressive'
@@ -191,6 +193,7 @@ export interface WealthWiseState {
   setProperty: (p: Partial<PropertyData>) => void
   setExpenses: (e: Partial<ExpensesData>) => void
   setKirchensteuer: (v: boolean) => void
+  setKonfession: (v: KonfessionType) => void
   setWealthInvestmentProfile: (v: WealthWiseState['wealthInvestmentProfile']) => void
   setRiskProfile: (v: 'conservative' | 'balanced' | 'growth') => void
   addLifeEvent: (e: LifeEvent) => void
@@ -296,6 +299,7 @@ export const useStore = create<WealthWiseState>()(
       },
 
       kirchensteuer: false,
+      konfession: 'ohne' as KonfessionType,
       wealthInvestmentProfile: 'balanced',
       riskProfile: 'balanced',
       lifeEvents: [],
@@ -335,7 +339,8 @@ export const useStore = create<WealthWiseState>()(
       setCryptoAssets: (v) => set({ cryptoAssets: v }),
       setProperty: (p) => set((state) => ({ property: { ...state.property, ...p } })),
       setExpenses: (e) => set((state) => ({ expenses: { ...state.expenses, ...e } })),
-      setKirchensteuer: (v) => set({ kirchensteuer: v }),
+      setKirchensteuer: (v) => set({ kirchensteuer: v, konfession: v ? 'reformiert' : 'ohne' }),
+      setKonfession: (v) => set({ konfession: v, kirchensteuer: v !== 'ohne' }),
       setWealthInvestmentProfile: (v) => set({ wealthInvestmentProfile: v }),
       setRiskProfile: (v) => set({ riskProfile: v }),
       addLifeEvent: (e) => set(state => ({ lifeEvents: [...state.lifeEvents, e] })),
@@ -377,6 +382,7 @@ export const useStore = create<WealthWiseState>()(
         property: { has: false, value: 0, mortgage: 0, steuerwert: 0, hypothekZinssatz: 1.5 },
         expenses: { mode: 'simple', simpleTotal: 0, detailed: {}, goal: '80', customAmount: 0, kkPremium1: 0, kkPremium2: 0, kkFranchise: 300 },
         kirchensteuer: false,
+        konfession: 'ohne' as KonfessionType,
         wealthInvestmentProfile: 'balanced',
         riskProfile: 'balanced',
         lifeEvents: [],

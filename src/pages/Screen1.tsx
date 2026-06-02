@@ -211,6 +211,7 @@ export default function Screen1() {
     person1, person2, hasPartner, location, hasChildren, children,
     setHasPartner, setPerson1, setPerson2, setLocation, setHasChildren, setChildren,
     selectedGoal, setGoal, persons, updatePerson,
+    konfession, setKonfession,
   } = store
 
   const [activeTab, setActiveTab] = useState<1 | 2>(1)
@@ -525,6 +526,29 @@ export default function Screen1() {
                 <LocationField value={location} onChange={(l) => { setLocation(l); if (l) setErrors(prev => { const n = { ...prev }; delete n.location; return n }) }} />
                 {errors.location && <div style={{ marginTop: 4, fontSize: 12, color: '#dc2626' }}>{errors.location}</div>}
               </div>
+
+              {location?.kanton && (
+                <div style={{ marginTop: 18 }}>
+                  <h3 style={{ fontFamily: 'var(--font-display)', fontWeight: 500, fontSize: 16, color: 'var(--ink-700)', margin: '0 0 10px' }}>
+                    Konfession
+                  </h3>
+                  <select
+                    className="input"
+                    value={konfession}
+                    onChange={(e) => setKonfession(e.target.value as import('../lib/tax').KonfessionType)}
+                    style={{ width: '100%', padding: '10px 14px', fontSize: 14, borderRadius: 8, border: '1.5px solid var(--ink-200)', background: '#fff', color: 'var(--ink-700)' }}
+                  >
+                    <option value="ohne">Keine / ohne Konfession</option>
+                    <option value="reformiert">Evangelisch-reformiert</option>
+                    <option value="katholisch">Römisch-katholisch</option>
+                    <option value="christkatholisch">Christkatholisch</option>
+                    <option value="anderes">Andere (steuerpflichtige Kirche)</option>
+                  </select>
+                  <div style={{ marginTop: 6, fontSize: 12, color: 'var(--ink-500)', lineHeight: 1.5 }}>
+                    Beeinflusst die Kirchensteuer in der Steueranalyse (Kanton {location.kanton}).
+                  </div>
+                </div>
+              )}
             </div>
           )}
 

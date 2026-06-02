@@ -143,7 +143,7 @@ const RECS: Record<string, Array<{ text: string; priority: 'hoch' | 'mittel' | '
 export default function Screen4() {
   const navigate = useNavigate()
   const state = useStore()
-  const { expenses, person1, person2, hasPartner, hasChildren, children, location, freeAssets, sparkonto, wertschriften, property, kirchensteuer, lifeEvents, riskProfile, wealthInvestmentProfile, savingsStrategy,
+  const { expenses, person1, person2, hasPartner, hasChildren, children, location, freeAssets, sparkonto, wertschriften, property, kirchensteuer, konfession, lifeEvents, riskProfile, wealthInvestmentProfile, savingsStrategy,
     ahvChoice, pkChoice, pkMixPercent, withdrawalStrategy,
     pkEinkaufProJahr, pkEinkaufJahre, pkEinkaufPotenzial,
     setPkEinkaufProJahr, setPkEinkaufJahre, setPkEinkaufPotenzial, setPkMixPercent,
@@ -324,13 +324,13 @@ export default function Screen4() {
     const yearly3aCombined = isCouple ? (p1.yearly3a ?? 0) + (p2?.yearly3a ?? 0) : (p1.yearly3a ?? 0)
     const has3aCombined = isCouple ? (p1.has3a || !!(p2?.has3a)) : p1.has3a
     const hasPKCombined = isCouple ? (p1.hasPK || !!(p2?.hasPK)) : p1.hasPK
-    return calculateIncomeTax(grossIncome, canton, taxStatus, hasPKCombined, yearly3aCombined, has3aCombined, kirchensteuer)
-  }, [p1.income, p1.yearly3a, p1.has3a, p1.hasPK, p2, canton, taxStatus, kirchensteuer])
+    return calculateIncomeTax(grossIncome, canton, taxStatus, hasPKCombined, yearly3aCombined, has3aCombined, kirchensteuer, konfession)
+  }, [p1.income, p1.yearly3a, p1.has3a, p1.hasPK, p2, canton, taxStatus, kirchensteuer, konfession])
 
   // Household retirement tax: uses combined AHV (post-plafonierung) + combined PK
   const retirementTax1 = useMemo(() =>
-    calculateRetirementTax(analysis.ahv.combinedMonthly, displayPkMonthly, canton, taxStatus, kirchensteuer)
-  , [analysis.ahv.combinedMonthly, displayPkMonthly, canton, taxStatus, kirchensteuer])
+    calculateRetirementTax(analysis.ahv.combinedMonthly, displayPkMonthly, canton, taxStatus, kirchensteuer, konfession)
+  , [analysis.ahv.combinedMonthly, displayPkMonthly, canton, taxStatus, kirchensteuer, konfession])
 
   const capitalTaxResult = useMemo(() => {
     if (!p1.hasPK || pkChoice === 'rente' || !p1.pkCapital) return null
@@ -369,8 +369,8 @@ export default function Screen4() {
     const capital = effectivePkChoice === 'mix' ? Math.round(p1.pkCapital * (100 - pkMixPercent) / 100) : p1.pkCapital
     const rente = effectivePkChoice === 'mix' ? Math.round(impliedPkMonthly1 * pkMixPercent / 100) : impliedPkMonthly1
     if (rente <= 0) return null
-    return calculateRenteVsKapital(capital, rente, canton, taxStatus, ra1, kirchensteuer, ahvMonthly1 * 13)
-  }, [p1.hasPK, effectivePkChoice, p1.pkCapital, pkMixPercent, impliedPkMonthly1, ahvMonthly1, canton, taxStatus, ra1, kirchensteuer])
+    return calculateRenteVsKapital(capital, rente, canton, taxStatus, ra1, kirchensteuer, ahvMonthly1 * 13, konfession)
+  }, [p1.hasPK, effectivePkChoice, p1.pkCapital, pkMixPercent, impliedPkMonthly1, ahvMonthly1, canton, taxStatus, ra1, kirchensteuer, konfession])
 
   const taxOptimization = (thirdPillar1?.unusedPotentialSaving ?? 0) + (pkSavingsData[pkSavingsData.length - 1]?.saving ?? 0)
 
@@ -379,17 +379,17 @@ export default function Screen4() {
     if (!p1.hasPK || !p1.pkCapital) return null
     const ahvMonthly = analysis.ahv.combinedMonthly
     const pkMonthly = impliedPkMonthly1
-    const renteOngoing = calculateRetirementTax(ahvMonthly, pkMonthly, canton, taxStatus, kirchensteuer)
+    const renteOngoing = calculateRetirementTax(ahvMonthly, pkMonthly, canton, taxStatus, kirchensteuer, konfession)
     const kapitalTax = calculateCapitalWithdrawalTax(p1.pkCapital, canton, taxStatus)
-    const kapitalOngoing = calculateRetirementTax(ahvMonthly, 0, canton, taxStatus, kirchensteuer)
+    const kapitalOngoing = calculateRetirementTax(ahvMonthly, 0, canton, taxStatus, kirchensteuer, konfession)
     const mixCapitalTax = calculateCapitalWithdrawalTax(Math.round(p1.pkCapital * (100 - pkMixPercent) / 100), canton, taxStatus)
-    const mixOngoing = calculateRetirementTax(ahvMonthly, Math.round(pkMonthly * pkMixPercent / 100), canton, taxStatus, kirchensteuer)
+    const mixOngoing = calculateRetirementTax(ahvMonthly, Math.round(pkMonthly * pkMixPercent / 100), canton, taxStatus, kirchensteuer, konfession)
     return {
       rente: { annual: renteOngoing.totalTax },
       kapital: { oneTime: kapitalTax.totalTax, annual: kapitalOngoing.totalTax },
       mix: { oneTime: mixCapitalTax.totalTax, annual: mixOngoing.totalTax },
     }
-  }, [p1.hasPK, p1.pkCapital, pkMixPercent, impliedPkMonthly1, analysis.ahv.combinedMonthly, canton, taxStatus, kirchensteuer])
+  }, [p1.hasPK, p1.pkCapital, pkMixPercent, impliedPkMonthly1, analysis.ahv.combinedMonthly, canton, taxStatus, kirchensteuer, konfession])
 
   const pkCumulativeTaxData = useMemo(() => {
     if (!pkVariantTax) return []
@@ -673,8 +673,8 @@ export default function Screen4() {
     const steuerwert = property.steuerwert > 0 ? property.steuerwert : Math.round(property.value * 0.7)
     // Use household retirement income (AHV combinedYearlyInkl13 + combined PK yearly)
     const annualRetirementIncome = analysis.ahv.combinedYearlyInkl13 + displayPkMonthly * 12
-    return calculateEigenmietwert(steuerwert, property.mortgage, property.hypothekZinssatz ?? 1.5, canton, taxStatus, annualRetirementIncome, kirchensteuer)
-  }, [property, analysis.ahv.combinedYearlyInkl13, displayPkMonthly, canton, taxStatus, kirchensteuer])
+    return calculateEigenmietwert(steuerwert, property.mortgage, property.hypothekZinssatz ?? 1.5, canton, taxStatus, annualRetirementIncome, kirchensteuer, konfession)
+  }, [property, analysis.ahv.combinedYearlyInkl13, displayPkMonthly, canton, taxStatus, kirchensteuer, konfession])
 
   const CARE_COSTS: Record<string, { label: string; monthlyCost: number }> = {
     spitex_leicht: { label: 'Spitex (leicht)', monthlyCost: 1500 },
@@ -720,7 +720,7 @@ export default function Screen4() {
 
   // Alt analysis after-tax surplus (different retirement age → different AHV/PK amounts → different tax)
   const altDisplayPkMonthly = Math.max(0, altAnalysis.monthlyIncome.total - Math.round(altAnalysis.ahv.combinedYearlyInkl13 / 12))
-  const altRetirementTax = calculateRetirementTax(altAnalysis.ahv.combinedMonthly, altDisplayPkMonthly, canton, taxStatus, kirchensteuer)
+  const altRetirementTax = calculateRetirementTax(altAnalysis.ahv.combinedMonthly, altDisplayPkMonthly, canton, taxStatus, kirchensteuer, konfession)
   const altSurplusAfterTax = altAnalysis.surplus - altRetirementTax.monthlyTax
 
   // Display verdict/score driven by neutral scenario so chart, score, and statement all agree.
@@ -850,6 +850,7 @@ export default function Screen4() {
         riskProfile: riskProfileForPdf(),
         canton,
         kirchensteuer,
+        konfession,
         wealthAtRetirement: wdInitialWealth,
         depletionAge: wdRealistDepletionAge ?? undefined,
         pkCapital1: p1.hasPK && p1.pkBezugsart !== 'rente' ? p1.pkCapital : undefined,
@@ -2357,7 +2358,7 @@ export default function Screen4() {
     Geschätzte Steuerbelastung im Ruhestand: CHF {fmtCHF((retirementTax1?.monthlyTax ?? 0) * 12)}/Jahr
   </div>
   <div style={{ fontSize: 13, color: 'var(--ink-500)' }}>
-    Kanton {canton} · {kirchensteuer ? 'mit' : 'ohne'} Kirchensteuer · {taxStatus === 'verheiratet' ? 'Verheiratet' : 'Ledig'}
+    Kanton {canton} · {konfession === 'ohne' ? 'ohne Kirchensteuer' : konfession === 'reformiert' ? 'evang.-reformiert' : konfession === 'katholisch' ? 'röm.-katholisch' : konfession === 'christkatholisch' ? 'christkatholisch' : 'andere Konfession'} · {taxStatus === 'verheiratet' ? 'Verheiratet' : 'Ledig'}
   </div>
 </div>
 

@@ -16,6 +16,7 @@ export interface PdfData {
   riskProfile?: 'conservative' | 'balanced' | 'growth'
   canton?: string
   kirchensteuer?: boolean
+  konfession?: string
   wealthAtRetirement?: number
   depletionAge?: number | null
   pkCapital1?: number
@@ -1119,7 +1120,9 @@ export async function exportPDF(data: PdfData): Promise<void> {
     ['Rendite Pessimistisch', '1.0% p.a. Anlagerendite, 2.5% p.a. Inflation'],
     ['Planungshorizont', 'Bis Alter 95 Jahre'],
     ['Steuerkanton', data.location?.kanton ?? (data.canton ?? '-')],
-    ['Kirchensteuer', data.kirchensteuer ? 'Ja' : 'Nein'],
+    ['Kirchensteuer', data.konfession
+      ? ({ ohne: 'Nein', reformiert: 'Ja (evang.-ref.)', katholisch: 'Ja (röm.-kath.)', christkatholisch: 'Ja (christkath.)', anderes: 'Ja (andere)' }[data.konfession] ?? 'Nein')
+      : (data.kirchensteuer ? 'Ja' : 'Nein')],
     ['Steuergrundlagen', 'DBG 2026, kantonale Tarife (ESTV)'],
     ['3a-Maximum 2026', max3aStr],
     ['Lebenserwartung', 'Mann: 85 Jahre, Frau: 87 Jahre (BFS 2024)'],

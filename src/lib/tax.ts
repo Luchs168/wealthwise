@@ -6,6 +6,7 @@
  */
 
 export type TaxCivilStatus = 'ledig' | 'verheiratet' | 'partnerschaft' | 'geschieden' | 'verwitwet'
+export type KonfessionType = 'ohne' | 'reformiert' | 'katholisch' | 'christkatholisch' | 'anderes'
 
 function isMarried(status: TaxCivilStatus): boolean {
   return status === 'verheiratet' || status === 'partnerschaft'
@@ -124,11 +125,48 @@ export function calculateCantonalTax(taxableIncome: number, canton: string, stat
 }
 
 // ─── Church Tax (Kirchensteuer) ───────────────────────────────────────────────
-// Applied as a share of the cantonal tax (varies by canton and denomination)
-const CHURCH_TAX_SHARE = 0.10
+// Kirchensteuerfuss as % of cantonal income tax, by canton and confession.
+// Rates are for the Kantonshauptort; actual municipality rates vary.
+// Source: cantonal tax laws, ESTV Steuerbelastungsstatistik (approximations).
+const CHURCH_TAX_RATES: Record<string, { reformiert: number; katholisch: number; christkatholisch: number; anderes: number }> = {
+  AG: { reformiert: 0.100, katholisch: 0.120, christkatholisch: 0.100, anderes: 0.080 },
+  AI: { reformiert: 0.100, katholisch: 0.100, christkatholisch: 0.080, anderes: 0.080 },
+  AR: { reformiert: 0.120, katholisch: 0.100, christkatholisch: 0.100, anderes: 0.080 },
+  BE: { reformiert: 0.150, katholisch: 0.150, christkatholisch: 0.130, anderes: 0.100 },
+  BL: { reformiert: 0.100, katholisch: 0.110, christkatholisch: 0.090, anderes: 0.080 },
+  BS: { reformiert: 0.070, katholisch: 0.080, christkatholisch: 0.070, anderes: 0.060 },
+  FR: { reformiert: 0.085, katholisch: 0.085, christkatholisch: 0.070, anderes: 0.070 },
+  GE: { reformiert: 0.020, katholisch: 0.020, christkatholisch: 0.020, anderes: 0.020 },
+  GL: { reformiert: 0.120, katholisch: 0.120, christkatholisch: 0.100, anderes: 0.100 },
+  GR: { reformiert: 0.090, katholisch: 0.110, christkatholisch: 0.090, anderes: 0.080 },
+  JU: { reformiert: 0.100, katholisch: 0.120, christkatholisch: 0.100, anderes: 0.090 },
+  LU: { reformiert: 0.080, katholisch: 0.120, christkatholisch: 0.090, anderes: 0.080 },
+  NE: { reformiert: 0.060, katholisch: 0.070, christkatholisch: 0.060, anderes: 0.060 },
+  NW: { reformiert: 0.110, katholisch: 0.140, christkatholisch: 0.100, anderes: 0.090 },
+  OW: { reformiert: 0.100, katholisch: 0.150, christkatholisch: 0.100, anderes: 0.090 },
+  SG: { reformiert: 0.090, katholisch: 0.110, christkatholisch: 0.090, anderes: 0.080 },
+  SH: { reformiert: 0.120, katholisch: 0.120, christkatholisch: 0.100, anderes: 0.100 },
+  SO: { reformiert: 0.110, katholisch: 0.120, christkatholisch: 0.100, anderes: 0.090 },
+  SZ: { reformiert: 0.080, katholisch: 0.140, christkatholisch: 0.100, anderes: 0.080 },
+  TG: { reformiert: 0.100, katholisch: 0.120, christkatholisch: 0.090, anderes: 0.080 },
+  TI: { reformiert: 0.080, katholisch: 0.090, christkatholisch: 0.080, anderes: 0.070 },
+  UR: { reformiert: 0.120, katholisch: 0.170, christkatholisch: 0.120, anderes: 0.100 },
+  VD: { reformiert: 0.040, katholisch: 0.040, christkatholisch: 0.040, anderes: 0.040 },
+  VS: { reformiert: 0.060, katholisch: 0.140, christkatholisch: 0.080, anderes: 0.070 },
+  ZG: { reformiert: 0.080, katholisch: 0.120, christkatholisch: 0.090, anderes: 0.080 },
+  ZH: { reformiert: 0.100, katholisch: 0.100, christkatholisch: 0.090, anderes: 0.080 },
+}
 
-export function calculateChurchTax(cantonalTax: number): number {
-  return Math.round(cantonalTax * CHURCH_TAX_SHARE)
+export function calculateChurchTax(
+  cantonalTax: number,
+  canton?: string,
+  konfession?: KonfessionType,
+): number {
+  if (!konfession || konfession === 'ohne') return 0
+  const rates = canton ? (CHURCH_TAX_RATES[canton] ?? null) : null
+  if (!rates) return Math.round(cantonalTax * 0.10)  // fallback: flat 10%
+  const rate = rates[konfession as keyof typeof rates] ?? rates.anderes
+  return Math.round(cantonalTax * rate)
 }
 
 // ─── Deductions (Abzüge) ──────────────────────────────────────────────────────
@@ -186,22 +224,24 @@ export function calculateIncomeTax(
   yearly3a: number,
   has3a: boolean,
   kirchensteuer: boolean,
+  konfession?: KonfessionType,
 ): IncomeTaxResult {
   const deductions = calculateDeductions(grossIncome, hasPK, yearly3a, has3a, status)
   const taxableIncome = Math.max(0, grossIncome - deductions.total)
 
   const federalTax = calculateFederalTax(taxableIncome, status)
   const cantonalTax = calculateCantonalTax(taxableIncome, canton, status)
-  const churchTax = kirchensteuer ? calculateChurchTax(cantonalTax) : 0
+  const effKonfession = konfession ?? (kirchensteuer ? 'reformiert' : 'ohne')
+  const churchTax = calculateChurchTax(cantonalTax, canton, effKonfession)
   const totalTax = federalTax + cantonalTax + churchTax
 
-  // Marginal rate: numerical derivative on total cantonal+federal
   const delta = 2000
   const low = Math.max(0, taxableIncome - delta)
   const high = taxableIncome + delta
   const taxLow = calculateFederalTax(low, status) + calculateCantonalTax(low, canton, status)
   const taxHigh = calculateFederalTax(high, status) + calculateCantonalTax(high, canton, status)
-  const marginalRate = Math.min(0.45, (taxHigh - taxLow) / (2 * delta))
+  const churchMarginal = effKonfession !== 'ohne' ? (calculateChurchTax(calculateCantonalTax(high, canton, status), canton, effKonfession) - calculateChurchTax(calculateCantonalTax(low, canton, status), canton, effKonfession)) : 0
+  const marginalRate = Math.min(0.45, (taxHigh - taxLow + churchMarginal) / (2 * delta))
 
   return {
     grossIncome,
@@ -239,6 +279,7 @@ export function calculateRetirementTax(
   canton: string,
   status: TaxCivilStatus,
   kirchensteuer: boolean,
+  konfession?: KonfessionType,
 ): RetirementTaxResult {
   const ahvYearly = ahvMonthly * 13  // incl. 13th AHV pension
   const pkYearly = pkMonthly * 12
@@ -249,7 +290,8 @@ export function calculateRetirementTax(
 
   const federalTax = calculateFederalTax(taxableIncome, status)
   const cantonalTax = calculateCantonalTax(taxableIncome, canton, status)
-  const churchTax = kirchensteuer ? calculateChurchTax(cantonalTax) : 0
+  const effKonfession = konfession ?? (kirchensteuer ? 'reformiert' : 'ohne')
+  const churchTax = calculateChurchTax(cantonalTax, canton, effKonfession)
   const totalTax = federalTax + cantonalTax + churchTax
 
   const delta = 1000
@@ -415,11 +457,11 @@ export function calculateRenteVsKapital(
   retirementAge: number,
   kirchensteuer: boolean,
   otherAnnualIncome: number,
+  konfession?: KonfessionType,
 ): RenteVsKapitalResult {
   const capitalTaxResult = calculateCapitalWithdrawalTax(pkCapital, canton, status)
   const capitalTax = capitalTaxResult.totalTax
 
-  // Annual marginal tax from receiving PK as rente (vs. not receiving it)
   const pkYearly = pkMonthlyRente * 12
   const versicherungsabzug = isMarried(status) ? 5600 : 2800
   const baseIncome = Math.max(0, otherAnnualIncome - versicherungsabzug)
@@ -427,8 +469,10 @@ export function calculateRenteVsKapital(
 
   const taxBase = calculateFederalTax(baseIncome, status) + calculateCantonalTax(baseIncome, canton, status)
   const taxWith = calculateFederalTax(withIncome, status) + calculateCantonalTax(withIncome, canton, status)
-  let annualRenteTax = Math.max(0, taxWith - taxBase)
-  if (kirchensteuer) annualRenteTax *= 1.10
+  const effKonfession = konfession ?? (kirchensteuer ? 'reformiert' : 'ohne')
+  const churchBase = calculateChurchTax(calculateCantonalTax(baseIncome, canton, status), canton, effKonfession)
+  const churchWith = calculateChurchTax(calculateCantonalTax(withIncome, canton, status), canton, effKonfession)
+  let annualRenteTax = Math.max(0, (taxWith + churchWith) - (taxBase + churchBase))
 
   const years: RvKYear[] = []
   let breakEvenAge: number | null = null
@@ -475,6 +519,7 @@ export function calculateEigenmietwert(
   status: TaxCivilStatus,
   otherAnnualIncome: number,
   kirchensteuer: boolean,
+  konfession?: KonfessionType,
 ): EigenmietwertResult {
   const rate = EIGENMIETWERT_RATES[canton] ?? 0.035
   const eigenmietwert = Math.round(steuerwert * rate)
@@ -482,12 +527,13 @@ export function calculateEigenmietwert(
   const unterhaltskosten = Math.round(eigenmietwert * 0.20)
   const netAdditionalIncome = Math.max(0, eigenmietwert - schuldzinsen - unterhaltskosten)
 
-  // Marginal tax on the net additional income
   const baseIncome = otherAnnualIncome
   const taxBase = calculateCantonalTax(baseIncome, canton, status) + calculateFederalTax(baseIncome, status)
   const taxWithExtra = calculateCantonalTax(baseIncome + netAdditionalIncome, canton, status) + calculateFederalTax(baseIncome + netAdditionalIncome, status)
-  const churchFactor = kirchensteuer ? 1.08 : 1
-  const additionalTax = Math.round((taxWithExtra - taxBase) * churchFactor)
+  const effKonfession = konfession ?? (kirchensteuer ? 'reformiert' : 'ohne')
+  const churchExtra = calculateChurchTax(calculateCantonalTax(baseIncome + netAdditionalIncome, canton, status), canton, effKonfession)
+    - calculateChurchTax(calculateCantonalTax(baseIncome, canton, status), canton, effKonfession)
+  const additionalTax = Math.round(taxWithExtra - taxBase + churchExtra)
 
   return { eigenmietwert, schuldzinsen, unterhaltskosten, netAdditionalIncome, additionalTax }
 }
