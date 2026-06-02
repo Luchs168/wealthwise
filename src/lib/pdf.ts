@@ -1,11 +1,8 @@
-// PDF export via html2pdf.js (html2canvas + jsPDF under the hood).
+// PDF export via html2canvas + jsPDF directly.
 // Text is rendered by the browser's own font engine, so umlauts (ä ö ü etc.)
 // are always correct — no TTF embedding needed.
 
 import type { ProAnalysisResult } from './cashflow'
-
-// Tell TypeScript about the dynamic import
-declare module 'html2pdf.js'
 
 export interface PdfData {
   person1Name: string
@@ -665,48 +662,55 @@ function buildPage6(data: PdfData): string {
 // ── Main export ────────────────────────────────────────────────────────────────
 
 export async function exportPDF(data: PdfData): Promise<void> {
-  // Dynamic import — keeps html2pdf.js out of the main bundle
+  // Dynamic imports — keep heavy libs out of the main bundle
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const html2pdf = ((await import('html2pdf.js')) as any).default
+  const html2canvas = ((await import('html2canvas')) as any).default
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { jsPDF } = (await import('jspdf')) as any
 
-  const html = `<!DOCTYPE html>
-<html lang="de">
-<head>
-<meta charset="UTF-8">
-<style>
-  * { margin: 0; padding: 0; box-sizing: border-box; }
-  body { font-family: system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; }
-  @media print { @page { size: A4; margin: 0; } }
-</style>
-</head>
-<body>
-${buildPage1(data)}
-${buildPage2(data)}
-${buildPage3(data)}
-${buildPage4(data)}
-${buildPage5(data)}
-${buildPage6(data)}
-</body>
-</html>`
+  const pages = [
+    buildPage1(data), buildPage2(data), buildPage3(data),
+    buildPage4(data), buildPage5(data), buildPage6(data),
+  ]
+  const baseCSS = `
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; }
+  `
 
-  const container = document.createElement('div')
-  container.style.cssText = 'position:absolute;left:-9999px;top:0;width:210mm'
-  container.innerHTML = html
-  document.body.appendChild(container)
+  const filename = `WealthWise-Analyse-${(data.person1Name || 'Analyse').replace(/\s+/g, '-')}.pdf`
+  const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' })
+  const pdfW = pdf.internal.pageSize.getWidth() as number
+  const pdfH = pdf.internal.pageSize.getHeight() as number
 
-  try {
-    await html2pdf()
-      .set({
-        margin: 0,
-        filename: `WealthWise-Analyse-${(data.person1Name || 'Analyse').replace(/\s+/g, '-')}.pdf`,
-        image: { type: 'jpeg', quality: 0.97 },
-        html2canvas: { scale: 2, useCORS: true, logging: false, letterRendering: true },
-        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
-        pagebreak: { mode: ['css', 'legacy'] },
+  const savedScroll = { x: window.scrollX, y: window.scrollY }
+  window.scrollTo(0, 0)
+
+  // Render each page separately to avoid opacity issues with parent containers
+  for (let i = 0; i < pages.length; i++) {
+    const wrapper = document.createElement('div')
+    wrapper.style.cssText = 'position:absolute;top:0;left:0;width:210mm;background:white'
+    wrapper.innerHTML = `<style>${baseCSS}</style>${pages[i]}`
+    document.body.appendChild(wrapper)
+
+    try {
+      const canvas = await html2canvas(wrapper, {
+        scale: 2, useCORS: true, logging: false, letterRendering: true,
+        scrollX: 0, scrollY: 0,
+        backgroundColor: '#ffffff',
+        windowWidth: wrapper.offsetWidth,
+        windowHeight: wrapper.scrollHeight,
       })
-      .from(container)
-      .save()
-  } finally {
-    document.body.removeChild(container)
+      const imgData = canvas.toDataURL('image/jpeg', 0.97)
+      const canvasRatio = canvas.height / canvas.width
+      const imgH = pdfW * canvasRatio
+      if (i > 0) pdf.addPage()
+      pdf.addImage(imgData, 'JPEG', 0, 0, pdfW, imgH)
+    } finally {
+      document.body.removeChild(wrapper)
+    }
   }
+
+  pdf.save(filename)
+
+  window.scrollTo(savedScroll.x, savedScroll.y)
 }
