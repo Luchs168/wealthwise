@@ -269,13 +269,20 @@ export default function ChatPanel({ currentStep }: Props) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ messages: history, systemPrompt }),
       })
+      if (!res.ok) {
+        const errText = await res.text()
+        console.error('[Chat] HTTP error', res.status, errText)
+        throw new Error(`HTTP ${res.status}: ${errText}`)
+      }
       const data = await res.json()
-      if (!res.ok || data.error) {
-        throw new Error(data.error?.message || `HTTP ${res.status}`)
+      if (data.error) {
+        console.error('[Chat] API error', data.error)
+        throw new Error(typeof data.error === 'string' ? data.error : data.error.message || 'API error')
       }
       const reply: string = data.content?.[0]?.text ?? 'Entschuldigung, ich konnte keine Antwort generieren.'
       setMessages(m => [...m, { role: 'assistant', content: reply, type: 'answer', ts: Date.now() }])
     } catch (err) {
+      console.error('[Chat] sendMessage error:', err)
       setMessages(m => [...m, {
         role: 'assistant',
         content: 'Entschuldigung, der Assistent ist momentan nicht verfügbar. Versuche es später erneut.',
