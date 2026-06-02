@@ -1,5 +1,11 @@
-import jsPDF from 'jspdf'
+// PDF export via html2pdf.js (html2canvas + jsPDF under the hood).
+// Text is rendered by the browser's own font engine, so umlauts (ä ö ü etc.)
+// are always correct — no TTF embedding needed.
+
 import type { ProAnalysisResult } from './cashflow'
+
+// Tell TypeScript about the dynamic import
+declare module 'html2pdf.js'
 
 export interface PdfData {
   person1Name: string
@@ -67,1158 +73,640 @@ export interface PdfData {
   }
 }
 
-// ─── Colour palette ────────────────────────────────────────────────────────
-const NAVY   = [26, 43, 74]    as [number, number, number]
-const NAVY2  = [46, 72, 120]   as [number, number, number]
-const GREEN  = [21, 128, 61]   as [number, number, number]
-const RED    = [185, 28, 28]   as [number, number, number]
-const AMBER  = [146, 64, 14]   as [number, number, number]
-const WHITE  = [255, 255, 255] as [number, number, number]
-const INK    = [15, 23, 42]    as [number, number, number]
-const INK5   = [100, 116, 139] as [number, number, number]
-const INK1   = [248, 250, 252] as [number, number, number]
-const BORDER = [226, 232, 240] as [number, number, number]
+// ── Colours ───────────────────────────────────────────────────────────────────
 
-const W = 210
-const PAGE_H = 297
-const ML = 18
-const MR = 18
-const CW = W - ML - MR
+const C = {
+  navy:   '#1a2b4a',
+  navy2:  '#2e4878',
+  green:  '#15803d',
+  red:    '#b91c1c',
+  amber:  '#92400e',
+  ink:    '#0f172a',
+  ink5:   '#64748b',
+  ink1:   '#f8fafc',
+  border: '#e2e8f0',
+  white:  '#ffffff',
+}
 
-// ─── PDF-safe number formatter (ASCII apostrophe, no Unicode) ─────────────
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
 function fmt(n: number): string {
-  const abs = Math.abs(Math.round(n))
-  const s = String(abs).replace(/\B(?=(\d{3})+(?!\d))/g, "'")
-  return s
+  return Math.round(Math.abs(n)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, "'")
 }
 
-function fmtCHF(n: number): string {
-  return fmt(n)
+function pageDiv(content: string, isFirst = false): string {
+  const breakStyle = isFirst ? '' : 'break-before:page;'
+  return `<div class="pdf-page" style="${breakStyle}width:210mm;min-height:297mm;padding:14mm 18mm;box-sizing:border-box;background:white;font-family:system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;font-size:10px;color:${C.ink}">${content}</div>`
 }
 
-async function loadFontAsBase64(url: string): Promise<string> {
-  const resp = await fetch(url)
-  const buffer = await resp.arrayBuffer()
-  const bytes = new Uint8Array(buffer)
-  // Chunk conversion to avoid stack overflow on large fonts
-  let binary = ''
-  const chunk = 8192
-  for (let i = 0; i < bytes.length; i += chunk) {
-    binary += String.fromCharCode(...Array.from(bytes.subarray(i, i + chunk)))
+function pageHeader(names: string, dateStr: string, pageNum: number): string {
+  return `<div style="background:${C.navy};color:white;margin:-14mm -18mm 10mm;padding:7px 18mm">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <div><strong style="font-size:9px">WealthWise</strong> <span style="font-size:8px;color:#a0c0e0">Persönliche Vorsorgeanalyse</span></div>
+      <div style="font-size:8px;color:#a0c0e0">${names}</div>
+      <div style="font-size:8px;color:#a0c0e0">${dateStr} · Seite ${pageNum}</div>
+    </div>
+  </div>`
+}
+
+function sectionBar(title: string, subtitle?: string): string {
+  return `<div style="background:${C.navy};color:white;padding:7px 12px;border-radius:4px;margin:10px 0 ${subtitle ? 3 : 8}px">
+    <span style="font-size:13px;font-weight:700">${title}</span>
+  </div>${subtitle ? `<p style="font-size:8.5px;color:${C.ink5};margin:0 0 8px">${subtitle}</p>` : ''}`
+}
+
+function subBar(title: string): string {
+  return `<div style="background:${C.navy2};color:white;padding:5px 12px;border-radius:3px;margin:6px 0 8px">
+    <span style="font-size:11px;font-weight:700">${title}</span>
+  </div>`
+}
+
+function tableRow(label: string, value: string, opts: { bold?: boolean; color?: string; bg?: string } = {}): string {
+  const { bold = false, color = C.ink, bg = 'transparent' } = opts
+  const fw = bold ? '700' : '400'
+  return `<tr style="background:${bg}">
+    <td style="padding:5px 8px;font-size:9.5px;font-weight:${fw};color:${bold ? C.navy : color}">${label}</td>
+    <td style="padding:5px 8px;text-align:right;font-size:9.5px;font-weight:${fw};color:${color}">${value}</td>
+  </tr>`
+}
+
+// ── Scenario SVG chart ─────────────────────────────────────────────────────────
+
+function buildScenarioSvg(data: PdfData): string {
+  if (!data.scenarios) {
+    return `<p style="color:${C.ink5};font-style:italic;font-size:10px">Szenarien-Daten nicht verfügbar.</p>`
   }
-  return btoa(binary)
+  const ra = data.retirementAge1
+  const maxAge = 95
+  const ageRange = maxAge - ra
+  const W = 700, H = 200, padL = 46, padB = 26, padT = 8, padR = 8
+  const plotW = W - padL - padR
+  const plotH = H - padB - padT
+
+  const scens = [
+    { rows: data.scenarios.optimistic.yearlyCashflow,  color: '#15803d', label: 'Optimistisch (5% / 1%)',  broke: data.scenarios.optimistic.ageWhenBroke },
+    { rows: data.scenarios.neutral.yearlyCashflow,     color: '#1e3a8a', label: 'Neutral (3.5% / 1.5%)',   broke: data.scenarios.neutral.ageWhenBroke },
+    { rows: data.scenarios.pessimistic.yearlyCashflow, color: '#c2410c', label: 'Pessimistisch (1% / 2.5%)', broke: data.scenarios.pessimistic.ageWhenBroke },
+  ]
+
+  const allW = scens.flatMap(s =>
+    s.rows.filter(r => r.age >= ra && r.age <= maxAge).map(r => Math.max(0, r.wealthEndOfYear) + (r.wealthImmobilien || 0))
+  )
+  const maxWealth = Math.max(...allW, 1)
+  const tickSz = maxWealth > 5e6 ? 2e6 : maxWealth > 2e6 ? 1e6 : maxWealth > 1e6 ? 5e5 : maxWealth > 5e5 ? 25e4 : 1e5
+  const yMax = Math.ceil(maxWealth / tickSz) * tickSz
+
+  const xA = (age: number) => padL + ((age - ra) / ageRange) * plotW
+  const yW = (w: number) => padT + plotH - (Math.max(0, w) / yMax) * plotH
+
+  let svg = `<svg width="${W}" height="${H + 28}" style="display:block;overflow:visible" xmlns="http://www.w3.org/2000/svg">`
+  svg += `<rect x="${padL}" y="${padT}" width="${plotW}" height="${plotH}" fill="#f8fafc" stroke="${C.border}" stroke-width="0.5"/>`
+
+  // Y grid + labels
+  for (let i = 0; i <= 5; i++) {
+    const val = (yMax / 5) * i
+    const gy = yW(val)
+    if (i > 0) svg += `<line x1="${padL}" y1="${gy}" x2="${padL + plotW}" y2="${gy}" stroke="#d1d9e6" stroke-width="0.5" stroke-dasharray="4 3"/>`
+    const lbl = val >= 1e6 ? `${(val / 1e6).toFixed(1)}M` : val >= 1e3 ? `${Math.round(val / 1e3)}k` : `${val}`
+    svg += `<text x="${padL - 3}" y="${gy + 3.5}" text-anchor="end" fill="${C.ink5}" font-size="9" font-family="system-ui,sans-serif">${lbl}</text>`
+  }
+
+  // X axis labels
+  for (let a = ra; a <= maxAge; a += 5) {
+    const ax = xA(a)
+    svg += `<line x1="${ax}" y1="${padT}" x2="${ax}" y2="${padT + plotH}" stroke="#d1d9e6" stroke-width="0.5" stroke-dasharray="4 3"/>`
+    svg += `<text x="${ax}" y="${padT + plotH + 14}" text-anchor="middle" fill="${C.ink5}" font-size="9" font-family="system-ui,sans-serif">${a}</text>`
+  }
+
+  // Lines
+  scens.forEach(sc => {
+    const pts = sc.rows.filter(r => r.age >= ra && r.age <= maxAge)
+    if (pts.length < 2) return
+    let d = ''
+    pts.forEach((r, i) => {
+      const x = xA(r.age)
+      const y = yW((r.wealthEndOfYear || 0) + (r.wealthImmobilien || 0))
+      d += i === 0 ? `M${x} ${y}` : ` L${x} ${y}`
+    })
+    svg += `<path d="${d}" fill="none" stroke="${sc.color}" stroke-width="2.2" stroke-linejoin="round"/>`
+    if (sc.broke && sc.broke < 99) {
+      const bx = xA(Math.min(sc.broke, maxAge))
+      svg += `<line x1="${bx}" y1="${padT}" x2="${bx}" y2="${padT + plotH}" stroke="${sc.color}" stroke-width="1" stroke-dasharray="5 3" opacity="0.7"/>`
+    }
+  })
+
+  // Legend
+  const legY = padT + plotH + 26
+  scens.forEach((sc, i) => {
+    const lx = padL + i * 220
+    const brokeLabel = sc.broke == null || sc.broke >= 99 ? 'Reicht bis 95+' : `Aufgebraucht Alter ${sc.broke}`
+    svg += `<rect x="${lx}" y="${legY - 7}" width="18" height="4" fill="${sc.color}" rx="1.5"/>`
+    svg += `<text x="${lx + 22}" y="${legY - 1}" fill="${C.ink}" font-size="9.5" font-family="system-ui,sans-serif" font-weight="600">${sc.label}</text>`
+    svg += `<text x="${lx + 22}" y="${legY + 10}" fill="${sc.color}" font-size="8.5" font-family="system-ui,sans-serif">${brokeLabel}</text>`
+  })
+
+  svg += `</svg>`
+  return svg
 }
 
-export async function exportPDF(data: PdfData): Promise<void> {
-  // Load and register LiberationSans — full Latin/Unicode (ä ö ü Ä Ö Ü é è à ß)
-  const [regularB64, boldB64] = await Promise.all([
-    loadFontAsBase64('/fonts/LiberationSans-Regular.ttf'),
-    loadFontAsBase64('/fonts/LiberationSans-Bold.ttf'),
-  ])
+// ── Page builders ─────────────────────────────────────────────────────────────
 
-  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' })
-  doc.addFileToVFS('LiberationSans-Regular.ttf', regularB64)
-  doc.addFileToVFS('LiberationSans-Bold.ttf', boldB64)
-  doc.addFont('LiberationSans-Regular.ttf', 'LiberationSans', 'normal')
-  doc.addFont('LiberationSans-Bold.ttf', 'LiberationSans', 'bold')
-  doc.setFont('LiberationSans', 'normal')
-
+function buildPage1(data: PdfData): string {
   const { analysis } = data
+  const ahvInkl13  = Math.round(analysis.ahv.combinedYearlyInkl13 / 12)
+  const pkMonthly  = data.displayPkMonthly ?? analysis.pk.combinedMonthly
+  const total      = ahvInkl13 + pkMonthly
+  const surplus    = data.surplusAfterTax ?? analysis.surplus
+  const names      = data.person2Name ? `${data.person1Name} & ${data.person2Name}` : data.person1Name
+  const dateStr    = new Date().toLocaleDateString('de-CH')
+  const riskLabel  = data.riskProfile === 'conservative' ? 'Konservativ' : data.riskProfile === 'growth' ? 'Wachstum' : 'Ausgewogen'
+  const vColor     = analysis.verdict === 'green' ? C.green : analysis.verdict === 'yellow' ? C.amber : C.red
+  const vLabel     = analysis.verdict === 'green' ? 'Gut aufgestellt' : analysis.verdict === 'yellow' ? 'Anpassungen empfohlen' : 'Handlungsbedarf'
+  const depAge     = data.depletionAge ?? (analysis.ageWhenBroke ?? 99)
+  const depColor   = depAge >= 90 ? C.green : depAge >= 85 ? C.amber : C.red
+  const covPct     = data.monthlyBudget > 0 ? Math.round((total / data.monthlyBudget) * 100) : 0
+  const covColor   = covPct >= 100 ? C.green : covPct >= 70 ? C.amber : C.red
+  const sColor     = surplus >= 0 ? C.green : C.red
+  const sSign      = surplus >= 0 ? '+' : '−'
 
-  const verdictColor = analysis.verdict === 'green' ? GREEN : analysis.verdict === 'yellow' ? AMBER : RED
-  const verdictLabel = analysis.verdict === 'green' ? 'Gut aufgestellt' : analysis.verdict === 'yellow' ? 'Anpassungen empfohlen' : 'Handlungsbedarf'
+  let h = `<div style="background:${C.navy};color:white;margin:-14mm -18mm 0;padding:9px 18mm">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <div><strong>WealthWise</strong> <span style="color:#a0c0f0;font-size:10px">Digitale Vorsorgeplanung Schweiz</span></div>
+      <div style="color:#a0c0f0;font-size:10px">${dateStr}</div>
+    </div>
+  </div>
+  <div style="background:${C.navy2};height:3px;margin:-14mm -18mm 14mm"></div>`
 
-  const ahvMonthlyInkl13 = Math.round(analysis.ahv.combinedYearlyInkl13 / 12)
-  const pkMonthlyDisplay = data.displayPkMonthly ?? analysis.pk.combinedMonthly
-  const effectiveTotalMonthly = ahvMonthlyInkl13 + pkMonthlyDisplay
+  h += `<h1 style="font-size:22px;color:${C.navy};margin:0 0 4px;font-weight:800">Persönliche Vorsorgeanalyse</h1>
+    <div style="font-size:14px;color:${C.ink};margin-bottom:3px">${names}</div>
+    ${data.location ? `<div style="font-size:10px;color:${C.ink5}">${data.location.ort}, Kanton ${data.location.kanton}</div>` : ''}
+    <div style="border-top:2px solid ${C.navy};margin:10px 0 12px"></div>`
 
-  const surplus = data.surplusAfterTax ?? analysis.surplus
-  const names = data.person2Name ? `${data.person1Name} & ${data.person2Name}` : data.person1Name
+  h += `<div style="background:${vColor};color:white;padding:10px 14px;border-radius:6px;display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+    <strong style="font-size:13px">${vLabel}</strong>
+    <div style="text-align:right;font-size:10px">
+      <div>Score ${analysis.sustainabilityScore}/100</div>
+      <div>${sSign}CHF ${fmt(surplus)}/Mt.</div>
+    </div>
+  </div>`
+
+  const chips = [['Pensionierung', `${data.retirementAge1} Jahre`], ['Risikoprofil', riskLabel], ['Kanton', data.location?.kanton ?? (data.canton ?? '–')], ['Datum', dateStr]]
+  h += `<div style="display:flex;gap:6px;margin-bottom:14px">${chips.map(([l, v]) =>
+    `<div style="flex:1;background:${C.ink1};padding:8px;border-radius:4px;text-align:center">
+      <div style="font-size:8px;color:${C.ink5}">${l}</div>
+      <div style="font-size:10px;font-weight:700;color:${C.navy}">${v}</div>
+    </div>`).join('')}</div>`
+
+  h += sectionBar('Zusammenfassung', 'Deine Vorsorgesituation auf einen Blick')
+  const kpis = [
+    { l: 'Monatliche Situation', v: `${sSign}CHF ${fmt(surplus)}/Mt.`, s: surplus >= 0 ? 'Überschuss nach Pensionierung' : 'Lücke pro Monat', c: sColor },
+    { l: 'Vermögen reicht bis', v: depAge >= 99 ? 'Alter 95+' : `Alter ${depAge}`, s: 'Stat. Lebenserwartung ~85–87 J.', c: depColor },
+    { l: 'Deckungsgrad Renten', v: `${covPct}%`, s: `CHF ${fmt(total)} / CHF ${fmt(data.monthlyBudget)}/Mt.`, c: covColor },
+  ]
+  h += `<div style="display:flex;gap:6px;margin-bottom:14px">${kpis.map(k =>
+    `<div style="flex:1;border:1.5px solid ${C.border};border-radius:5px;padding:12px 8px;text-align:center;background:white;position:relative;overflow:hidden">
+      <div style="position:absolute;top:0;left:20%;right:20%;height:2.5px;background:${k.c};border-radius:0 0 3px 3px"></div>
+      <div style="font-size:8.5px;color:${C.ink5};margin-bottom:6px">${k.l}</div>
+      <div style="font-size:15px;font-weight:700;color:${k.c};margin-bottom:3px">${k.v}</div>
+      <div style="font-size:7.5px;color:${C.ink5}">${k.s}</div>
+    </div>`).join('')}</div>`
+
+  h += sectionBar('Einnahmen & Ausgaben im Ruhestand')
+  const pct2 = data.monthlyBudget > 0 ? Math.round(total / data.monthlyBudget * 100) : 0
+  h += `<table style="width:100%;border-collapse:collapse">
+    <tr style="background:${C.ink1}">
+      <td style="padding:6px 8px">
+        <div style="font-size:10px">AHV (1. Säule, inkl. 13. Monatsrente)</div>
+        <div style="font-size:8px;color:${C.ink5}">Basisrente: CHF ${fmt(analysis.ahv.combinedMonthly)}/Mt. + 13. Rente: CHF ${fmt(Math.round(analysis.ahv.combinedMonthly / 12))}/Mt.</div>
+      </td>
+      <td style="padding:6px 8px;text-align:right;font-size:10px">CHF ${fmt(ahvInkl13)}/Mt.</td>
+    </tr>
+    <tr style="background:white">
+      <td style="padding:5px 8px;font-size:10px">Pensionskasse (2. Säule)</td>
+      <td style="padding:5px 8px;text-align:right;font-size:10px">CHF ${fmt(pkMonthly)}/Mt.</td>
+    </tr>
+    <tr style="background:${C.navy};color:white">
+      <td style="padding:6px 8px">
+        <div style="font-size:10px;font-weight:700">Total Renteneinnahmen</div>
+        <div style="font-size:8px;color:#b0c8f0">${pct2}% des monatlichen Bedarfs</div>
+      </td>
+      <td style="padding:6px 8px;text-align:right;font-size:10px;font-weight:700">CHF ${fmt(total)}/Mt.</td>
+    </tr>
+    <tr style="background:${C.ink1}">
+      <td style="padding:5px 8px;font-size:10px">Monatliches Budget</td>
+      <td style="padding:5px 8px;text-align:right;font-size:10px">−CHF ${fmt(data.monthlyBudget)}/Mt.</td>
+    </tr>
+    ${data.retirementTaxMonthly && data.retirementTaxMonthly > 0 ? `
+    <tr style="background:white">
+      <td style="padding:5px 8px;font-size:10px">Einkommenssteuer (geschätzt)</td>
+      <td style="padding:5px 8px;text-align:right;font-size:10px;color:${C.red}">−CHF ${fmt(data.retirementTaxMonthly)}/Mt.</td>
+    </tr>` : ''}
+  </table>
+  <div style="background:${surplus >= 0 ? '#ecfdf5' : '#fef2f2'};border-radius:5px;padding:8px 12px;display:flex;justify-content:space-between;align-items:center;margin-top:5px">
+    <strong style="font-size:11px;color:${sColor}">${surplus >= 0 ? 'Monatlicher Überschuss (n. St.)' : 'Monatliche Vorsorgelücke (n. St.)'}</strong>
+    <strong style="font-size:12px;color:${sColor}">${sSign}CHF ${fmt(surplus)}/Mt.</strong>
+  </div>`
+
+  return pageDiv(h, true)
+}
+
+function buildPage2(data: PdfData): string {
+  const { analysis } = data
+  const names   = data.person2Name ? `${data.person1Name} & ${data.person2Name}` : data.person1Name
   const dateStr = new Date().toLocaleDateString('de-CH')
   const riskLabel = data.riskProfile === 'conservative' ? 'Konservativ' : data.riskProfile === 'growth' ? 'Wachstum' : 'Ausgewogen'
 
-  let y = 0
-  let currentPage = 1
+  let h = pageHeader(names, dateStr, 2)
+  h += sectionBar('Vermögensverlauf', `Vermögensentwicklung bis Alter 95 · Risikoprofil: ${riskLabel}`)
+  h += buildScenarioSvg(data)
+  h += sectionBar('Szenarien im Vergleich')
 
-  // ─── Helpers ───────────────────────────────────────────────────────────────
-
-  function pageHeader(pageNum: number) {
-    doc.setFillColor(255, 255, 255)
-    doc.rect(0, 0, W, PAGE_H, 'F')
-    doc.setFillColor(...NAVY)
-    doc.rect(0, 0, W, 12, 'F')
-    doc.setFillColor(...NAVY2)
-    doc.rect(0, 12, W, 2, 'F')
-    doc.setTextColor(...WHITE)
-    doc.setFontSize(8)
-    doc.setFont('LiberationSans', 'bold')
-    doc.text('WealthWise', ML, 8)
-    doc.setFont('LiberationSans', 'normal')
-    doc.text('Personliche Vorsorgeanalyse', ML + 22, 8)
-    doc.setTextColor(160, 190, 220)
-    doc.text(names, W / 2, 8, { align: 'center' })
-    doc.text(`${dateStr} - Seite ${pageNum}`, W - MR, 8, { align: 'right' })
-    y = 22
-  }
-
-  function addPage() {
-    doc.addPage()
-    currentPage++
-    pageHeader(currentPage)
-  }
-
-  function checkBreak(needed: number) {
-    if (y + needed > PAGE_H - 18) addPage()
-  }
-
-  function section(title: string, subtitle?: string) {
-    const barH = 11
-    doc.setFillColor(...NAVY)
-    doc.rect(ML, y, CW, barH, 'F')
-    doc.setTextColor(...WHITE)
-    doc.setFontSize(13)
-    doc.setFont('LiberationSans', 'bold')
-    doc.text(title, ML + 4, y + 7.5)
-    y += barH + 5
-    if (subtitle) {
-      doc.setFontSize(9)
-      doc.setFont('LiberationSans', 'normal')
-      doc.setTextColor(...INK5)
-      doc.text(subtitle, ML, y)
-      y += 6
-    }
-  }
-
-  function subsection(title: string) {
-    doc.setFillColor(...NAVY2)
-    doc.roundedRect(ML, y, CW, 8, 2, 2, 'F')
-    doc.setTextColor(...WHITE)
-    doc.setFontSize(10)
-    doc.setFont('LiberationSans', 'bold')
-    doc.text(title, ML + 4, y + 5.5)
-    y += 12
-  }
-
-  function row2col(label: string, value: string, bold = false, highlight?: [number, number, number]) {
-    const rowBg: [number, number, number] = bold ? [235, 241, 252] : [255, 255, 255]
-    doc.setFillColor(...rowBg)
-    doc.rect(ML, y - 5, CW, 8, 'F')
-    doc.setFontSize(10)
-    doc.setFont('LiberationSans', bold ? 'bold' : 'normal')
-    doc.setTextColor(...(highlight ?? INK))
-    doc.text(label, ML + 2, y)
-    doc.text(value, W - MR, y, { align: 'right' })
-    y += 6
-    doc.setDrawColor(...BORDER)
-    doc.line(ML, y - 1, W - MR, y - 1)
-  }
-
-  function kpiBox(x: number, yy: number, w: number, h: number, label: string, value: string, sub: string, color: [number, number, number]) {
-    doc.setFillColor(255, 255, 255)
-    doc.roundedRect(x, yy, w, h, 3, 3, 'F')
-    doc.setDrawColor(...BORDER)
-    doc.setLineWidth(0.4)
-    doc.roundedRect(x, yy, w, h, 3, 3, 'S')
-    doc.setLineWidth(0.2)
-    doc.setFillColor(...color)
-    doc.rect(x + 8, yy, w - 16, 1.5, 'F')
-    doc.setTextColor(...INK5)
-    doc.setFontSize(7.5)
-    doc.setFont('LiberationSans', 'normal')
-    doc.text(label, x + w / 2, yy + 10, { align: 'center' })
-    doc.setTextColor(...color)
-    doc.setFontSize(13)
-    doc.setFont('LiberationSans', 'bold')
-    doc.text(value, x + w / 2, yy + 20, { align: 'center' })
-    doc.setTextColor(...INK5)
-    doc.setFontSize(7)
-    doc.setFont('LiberationSans', 'normal')
-    const subLines = doc.splitTextToSize(sub, w - 6)
-    doc.text(subLines, x + w / 2, yy + 27, { align: 'center' })
-  }
-
-  // ═══════════════════════════════════════════════════════════════════════════
-  // SEITE 1: DECKBLATT + ZUSAMMENFASSUNG + EINNAHMEN/AUSGABEN
-  // ═══════════════════════════════════════════════════════════════════════════
-
-  doc.setFillColor(255, 255, 255)
-  doc.rect(0, 0, W, PAGE_H, 'F')
-  doc.setFillColor(...NAVY)
-  doc.rect(0, 0, W, 14, 'F')
-  doc.setFillColor(...NAVY2)
-  doc.rect(0, 14, W, 2, 'F')
-  doc.setTextColor(...WHITE)
-  doc.setFontSize(9)
-  doc.setFont('LiberationSans', 'bold')
-  doc.text('WealthWise', ML, 9)
-  doc.setFont('LiberationSans', 'normal')
-  doc.setTextColor(160, 200, 240)
-  doc.text('Digitale Vorsorgeplanung Schweiz', ML + 26, 9)
-  doc.text(dateStr, W - MR, 9, { align: 'right' })
-  y = 24
-
-  // Title
-  doc.setTextColor(...NAVY)
-  doc.setFontSize(20)
-  doc.setFont('LiberationSans', 'bold')
-  doc.text('Personliche Vorsorgeanalyse', ML, y)
-  y += 10
-
-  // Name
-  doc.setFontSize(13)
-  doc.setFont('LiberationSans', 'normal')
-  doc.setTextColor(...INK)
-  doc.text(names, ML, y)
-  y += 7
-
-  // Location
-  if (data.location) {
-    doc.setFontSize(10)
-    doc.setTextColor(...INK5)
-    doc.text(`${data.location.ort}, Kanton ${data.location.kanton}`, ML, y)
-    y += 6
-  } else {
-    y += 2
-  }
-
-  // Horizontal rule
-  doc.setDrawColor(...NAVY)
-  doc.setLineWidth(0.5)
-  doc.line(ML, y, W - MR, y)
-  doc.setLineWidth(0.2)
-  y += 5
-
-  // Verdict box
-  doc.setFillColor(...verdictColor)
-  doc.roundedRect(ML, y, CW, 14, 4, 4, 'F')
-  doc.setTextColor(255, 255, 255)
-  doc.setFontSize(11)
-  doc.setFont('LiberationSans', 'bold')
-  doc.text(verdictLabel, ML + 6, y + 9)
-  doc.setFontSize(9)
-  doc.setFont('LiberationSans', 'normal')
-  doc.text(`Score ${analysis.sustainabilityScore}/100`, W - MR - 6, y + 5, { align: 'right' })
-  const surplusSign = surplus >= 0 ? '+' : ''
-  doc.text(`Monatlich: ${surplusSign}CHF ${fmtCHF(surplus)}/Mt.`, W - MR - 6, y + 11, { align: 'right' })
-  y += 20
-
-  // Key info chips
-  const chips: [string, string][] = [
-    ['Pensionierung', `${data.retirementAge1} Jahre`],
-    ['Risikoprofil', riskLabel],
-    ['Kanton', data.location?.kanton ?? (data.canton ?? '-')],
-    ['Datum', dateStr],
+  const scens = [
+    { l: 'Optimistisch', c: C.green, rate: '5.0%', infl: '1.0%', s: data.scenarios?.optimistic },
+    { l: 'Neutral',      c: C.navy,  rate: '3.5%', infl: '1.5%', s: data.scenarios?.neutral },
+    { l: 'Pessimistisch',c: C.red,   rate: '1.0%', infl: '2.5%', s: data.scenarios?.pessimistic },
   ]
-  const chipW = (CW - 6) / 4
-  chips.forEach(([label, value], i) => {
-    const cx = ML + i * (chipW + 2)
-    doc.setFillColor(...INK1)
-    doc.roundedRect(cx, y, chipW, 13, 2, 2, 'F')
-    doc.setTextColor(...INK5)
-    doc.setFontSize(7)
-    doc.setFont('LiberationSans', 'normal')
-    doc.text(label, cx + chipW / 2, y + 5, { align: 'center' })
-    doc.setTextColor(...NAVY)
-    doc.setFontSize(8.5)
-    doc.setFont('LiberationSans', 'bold')
-    doc.text(value, cx + chipW / 2, y + 10.5, { align: 'center' })
+  h += `<table style="width:100%;border-collapse:collapse">
+    <thead><tr style="background:${C.navy};color:white">
+      <th style="padding:6px 8px;text-align:left;font-size:9px">Szenario</th>
+      <th style="padding:6px 8px;text-align:left;font-size:9px">Rendite / Inflation</th>
+      <th style="padding:6px 8px;text-align:right;font-size:9px">Vermögen Alter 80</th>
+      <th style="padding:6px 8px;text-align:right;font-size:9px">Vermögen Alter 90</th>
+      <th style="padding:6px 8px;text-align:right;font-size:9px">Reicht bis</th>
+    </tr></thead><tbody>`
+
+  scens.forEach((sc, i) => {
+    const bg = i % 2 === 0 ? C.ink1 : 'white'
+    const broke = sc.s?.ageWhenBroke
+    const w80 = sc.s?.yearlyCashflow?.find(r => r.age === 80)?.wealthEndOfYear ?? 0
+    const w90 = sc.s?.yearlyCashflow?.find(r => r.age === 90)?.wealthEndOfYear ?? 0
+    const brokeLabel = broke == null || broke >= 99 ? 'Bis 95+' : `Bis Alter ${broke}`
+    h += `<tr style="background:${bg}">
+      <td style="padding:6px 5px 6px 8px">
+        <span style="display:inline-block;width:9px;height:9px;background:${sc.c};border-radius:2px;margin-right:6px;vertical-align:middle"></span>
+        <strong style="font-size:9.5px">${sc.l}</strong>
+      </td>
+      <td style="padding:6px 8px;font-size:9px">${sc.rate} / ${sc.infl}</td>
+      <td style="padding:6px 8px;text-align:right;font-size:9px;color:${w80 > 0 ? C.green : C.red}">${w80 > 0 ? `CHF ${fmt(w80)}` : 'Aufgezehrt'}</td>
+      <td style="padding:6px 8px;text-align:right;font-size:9px;color:${w90 > 0 ? C.green : C.red}">${w90 > 0 ? `CHF ${fmt(w90)}` : 'Aufgezehrt'}</td>
+      <td style="padding:6px 8px;text-align:right;font-size:9px">${brokeLabel}</td>
+    </tr>`
   })
-  y += 18
+  h += `</tbody></table>`
+  return pageDiv(h)
+}
 
-  // ─── Zusammenfassung / KPI boxes ──────────────────────────────────────────
+function buildPage3(data: PdfData): string {
+  const names   = data.person2Name ? `${data.person1Name} & ${data.person2Name}` : data.person1Name
+  const dateStr = new Date().toLocaleDateString('de-CH')
 
-  section('Zusammenfassung', 'Deine Vorsorgesituation auf einen Blick')
-
-  const kpiW = (CW - 8) / 3
-  const kpiH = 32
-
-  const surplusKpiColor = surplus >= 0 ? GREEN : Math.abs(surplus) <= 500 ? AMBER : RED
-  kpiBox(ML, y, kpiW, kpiH, 'Monatliche Situation',
-    `${surplus >= 0 ? '+' : ''}CHF ${fmtCHF(surplus)}/Mt.`,
-    surplus >= 0 ? 'Uberschuss nach Pensionierung' : 'Lucke pro Monat',
-    surplusKpiColor)
-
-  const depAge = data.depletionAge ?? (analysis.ageWhenBroke ?? 99)
-  const depColor = depAge >= 90 ? GREEN : depAge >= 85 ? AMBER : RED
-  kpiBox(ML + kpiW + 4, y, kpiW, kpiH, 'Vermogen reicht bis',
-    depAge >= 99 ? 'Alter 95+' : `Alter ${depAge}`,
-    'Stat. Lebenserwartung ~85-87 J.',
-    depColor)
-
-  const coveragePct = data.monthlyBudget > 0 ? Math.round((effectiveTotalMonthly / data.monthlyBudget) * 100) : 0
-  const covColor = coveragePct >= 100 ? GREEN : coveragePct >= 70 ? AMBER : RED
-  kpiBox(ML + (kpiW + 4) * 2, y, kpiW, kpiH, 'Deckungsgrad Renten',
-    `${coveragePct}%`,
-    `CHF ${fmtCHF(effectiveTotalMonthly)} / CHF ${fmtCHF(data.monthlyBudget)}/Mt.`,
-    covColor)
-
-  y += kpiH + 8
-
-  // ─── Einnahmen & Ausgaben ─────────────────────────────────────────────────
-
-  section('Einnahmen & Ausgaben im Ruhestand')
-
-  // AHV row
-  doc.setFillColor(...INK1)
-  doc.rect(ML, y - 4, CW, 16, 'F')
-  doc.setTextColor(...INK)
-  doc.setFontSize(10)
-  doc.setFont('LiberationSans', 'normal')
-  doc.text('AHV (1. Saule, inkl. 13. Monatsrente)', ML + 3, y)
-  doc.text(`CHF ${fmtCHF(ahvMonthlyInkl13)}/Mt.`, W - MR - 3, y, { align: 'right' })
-  doc.setFontSize(7.5)
-  doc.setFont('LiberationSans', 'normal')
-  doc.setTextColor(...INK5)
-  doc.text(
-    `Basisrente: CHF ${fmtCHF(analysis.ahv.combinedMonthly)}/Mt. + 13. Rente: CHF ${fmtCHF(Math.round(analysis.ahv.combinedMonthly / 12))}/Mt.`,
-    ML + 3, y + 6,
-  )
-  y += 16
-
-  // PK row
-  doc.setFillColor(255, 255, 255)
-  doc.rect(ML, y - 4, CW, 10, 'F')
-  doc.setTextColor(...INK)
-  doc.setFontSize(10)
-  doc.setFont('LiberationSans', 'normal')
-  doc.text('Pensionskasse (2. Saule)', ML + 3, y)
-  doc.text(`CHF ${fmtCHF(pkMonthlyDisplay)}/Mt.`, W - MR - 3, y, { align: 'right' })
-  y += 10
-
-  // Total row
-  const pct = data.monthlyBudget > 0 ? Math.round(effectiveTotalMonthly / data.monthlyBudget * 100) : 0
-  doc.setFillColor(...NAVY)
-  doc.rect(ML, y - 4, CW, 16, 'F')
-  doc.setTextColor(...WHITE)
-  doc.setFontSize(10)
-  doc.setFont('LiberationSans', 'bold')
-  doc.text('Total Renteneinnahmen', ML + 3, y)
-  doc.text(`CHF ${fmtCHF(effectiveTotalMonthly)}/Mt.`, W - MR - 3, y, { align: 'right' })
-  doc.setFontSize(7.5)
-  doc.setFont('LiberationSans', 'normal')
-  doc.setTextColor(180, 210, 255)
-  doc.text(`${pct}% des monatlichen Bedarfs`, ML + 3, y + 6)
-  y += 16
-
-  // Budget row
-  doc.setFillColor(...INK1)
-  doc.rect(ML, y - 4, CW, 10, 'F')
-  doc.setTextColor(...INK)
-  doc.setFontSize(10)
-  doc.setFont('LiberationSans', 'normal')
-  doc.text('Monatliches Budget', ML + 3, y)
-  doc.text(`-CHF ${fmtCHF(data.monthlyBudget)}/Mt.`, W - MR - 3, y, { align: 'right' })
-  y += 10
-
-  // Tax row
-  if (data.retirementTaxMonthly && data.retirementTaxMonthly > 0) {
-    doc.setFillColor(255, 255, 255)
-    doc.rect(ML, y - 4, CW, 10, 'F')
-    doc.setTextColor(...INK)
-    doc.setFontSize(10)
-    doc.setFont('LiberationSans', 'normal')
-    doc.text('Einkommenssteuer (geschatzt)', ML + 3, y)
-    doc.setTextColor(...RED)
-    doc.text(`-CHF ${fmtCHF(data.retirementTaxMonthly)}/Mt.`, W - MR - 3, y, { align: 'right' })
-    doc.setTextColor(...INK)
-    y += 10
-  }
-
-  // Surplus / Gap row
-  y += 2
-  const surplusRowColor: [number, number, number] = surplus >= 0 ? [236, 253, 245] : [254, 242, 242]
-  doc.setFillColor(...surplusRowColor)
-  doc.roundedRect(ML, y, CW, 12, 3, 3, 'F')
-  doc.setTextColor(...(surplus >= 0 ? GREEN : RED))
-  doc.setFontSize(11)
-  doc.setFont('LiberationSans', 'bold')
-  doc.text(surplus >= 0 ? 'Monatlicher Uberschuss (n. St.)' : 'Monatliche Vorsorgelucke (n. St.)', ML + 4, y + 8)
-  doc.text(`${surplus >= 0 ? '+' : ''}CHF ${fmtCHF(surplus)}/Mt.`, W - MR - 4, y + 8, { align: 'right' })
-  y += 16
-
-  // ═══════════════════════════════════════════════════════════════════════════
-  // SEITE 2: VERMÖGENSVERLAUF + SZENARIEN TABELLE
-  // ═══════════════════════════════════════════════════════════════════════════
-  addPage()
-  section('Vermogensverlauf', `Vermogensentwicklung bis Alter 95 - Risikoprofil: ${riskLabel}`)
-
-  // ─── Combined 3-scenario line chart ────────────────────────────────────────
-  if (data.scenarios) {
-    const ra = data.retirementAge1
-    const LINE_GREEN  = [21,  128,  61] as [number, number, number]
-    const LINE_NAVY   = [30,   58, 138] as [number, number, number]
-    const LINE_ORANGE = [194,  65,  12] as [number, number, number]
-
-    const scenLines = [
-      { rows: data.scenarios.optimistic.yearlyCashflow,  color: LINE_GREEN,  label: 'Optimistisch (5% / 1%)',  broke: data.scenarios.optimistic.ageWhenBroke },
-      { rows: data.scenarios.neutral.yearlyCashflow,     color: LINE_NAVY,   label: 'Neutral (3.5% / 1.5%)',   broke: data.scenarios.neutral.ageWhenBroke },
-      { rows: data.scenarios.pessimistic.yearlyCashflow, color: LINE_ORANGE, label: 'Pessimistisch (1% / 2.5%)', broke: data.scenarios.pessimistic.ageWhenBroke },
-    ]
-
-    // Y-max across all 3 scenarios
-    const allWealth = scenLines.flatMap(s =>
-      s.rows.filter(r => r.age >= ra && r.age <= 95).map(r => Math.max(0, r.wealthEndOfYear) + r.wealthImmobilien))
-    const maxWealth = Math.max(...allWealth, 1)
-    const tickSz = maxWealth > 5_000_000 ? 2_000_000 : maxWealth > 2_000_000 ? 1_000_000 : maxWealth > 1_000_000 ? 500_000 : maxWealth > 500_000 ? 250_000 : 100_000
-    const yMax = Math.max(tickSz, Math.ceil(maxWealth / tickSz) * tickSz)
-
-    const leftPad = 24
-    const bottomPad = 14
-    const chartH = 72
-    const plotH = chartH - bottomPad
-    const plotX = ML + leftPad
-    const plotY = y + 6
-    const plotW = CW - leftPad
-
-    // Title
-    doc.setFontSize(8.5)
-    doc.setFont('LiberationSans', 'bold')
-    doc.setTextColor(...NAVY)
-    doc.text('Vermogensverlauf: 3 Szenarien im Vergleich', plotX, plotY - 2)
-
-    // Background
-    doc.setFillColor(250, 251, 253)
-    doc.rect(plotX, plotY, plotW, plotH, 'F')
-    doc.setDrawColor(...BORDER)
-    doc.setLineWidth(0.25)
-    doc.rect(plotX, plotY, plotW, plotH, 'S')
-
-    // Y-axis grid lines + labels
-    const numTicks = 5
-    for (let i = 0; i <= numTicks; i++) {
-      const val = (yMax / numTicks) * i
-      const gy = plotY + plotH - (val / yMax) * plotH
-      if (i > 0) {
-        doc.setDrawColor(215, 222, 232)
-        doc.setLineWidth(0.15)
-        doc.line(plotX, gy, plotX + plotW, gy)
-      }
-      const lv = val >= 1_000_000 ? `${Math.round(val / 100_000) / 10}M` : val >= 1_000 ? `${Math.round(val / 1_000)}k` : `${val}`
-      doc.setTextColor(...INK5)
-      doc.setFontSize(6)
-      doc.setFont('LiberationSans', 'normal')
-      doc.text(lv, plotX - 1, gy + 2, { align: 'right' })
-    }
-
-    // X-axis age labels + vertical tick at each 5-year mark
-    const agePoints = []
-    for (let a = ra; a <= 95; a++) agePoints.push(a)
-    const ageRange = 95 - ra
-    const xForAge = (age: number) => plotX + ((age - ra) / ageRange) * plotW
-
-    for (let a = ra; a <= 95; a += 5) {
-      const ax = xForAge(a)
-      doc.setDrawColor(215, 222, 232)
-      doc.setLineWidth(0.15)
-      doc.line(ax, plotY, ax, plotY + plotH)
-      doc.setTextColor(...INK5)
-      doc.setFontSize(6)
-      doc.setFont('LiberationSans', 'normal')
-      doc.text(`${a}`, ax, plotY + plotH + 5, { align: 'center' })
-    }
-
-    // Draw lines for each scenario
-    scenLines.forEach(sc => {
-      const pts = sc.rows.filter(r => r.age >= ra && r.age <= 95)
-      if (pts.length < 2) return
-      doc.setDrawColor(...sc.color)
-      doc.setLineWidth(0.7)
-      for (let i = 1; i < pts.length; i++) {
-        const r0 = pts[i - 1], r1 = pts[i]
-        const w0 = Math.max(0, r0.wealthEndOfYear) + r0.wealthImmobilien
-        const w1 = Math.max(0, r1.wealthEndOfYear) + r1.wealthImmobilien
-        const x0 = xForAge(r0.age), y0 = plotY + plotH - (w0 / yMax) * plotH
-        const x1 = xForAge(r1.age), y1 = plotY + plotH - (w1 / yMax) * plotH
-        doc.line(x0, y0, x1, y1)
-      }
-      // Depletion marker
-      if (sc.broke && sc.broke < 99) {
-        const bx = xForAge(Math.min(sc.broke, 95))
-        doc.setDrawColor(...sc.color)
-        doc.setLineWidth(0.4)
-        doc.line(bx, plotY, bx, plotY + plotH)
-      }
-    })
-
-    // Restores line width after drawing
-    doc.setLineWidth(0.2)
-
-    // Legend
-    y = plotY + plotH + bottomPad - 2
-    const legY = y
-    let legX = ML + leftPad
-    scenLines.forEach(sc => {
-      doc.setFillColor(...sc.color)
-      doc.rect(legX, legY - 3, 12, 2.5, 'F')
-      doc.setTextColor(...INK)
-      doc.setFontSize(7)
-      doc.setFont('LiberationSans', 'normal')
-      doc.text(sc.label, legX + 14, legY - 0.5)
-      // Show verdict
-      const broke = sc.broke
-      const verdict = broke == null || broke >= 99 ? 'Reicht bis 95+' : `Aufgebraucht Alter ${broke}`
-      const vColor: [number, number, number] = broke == null || broke >= 99 ? LINE_GREEN : LINE_ORANGE
-      doc.setTextColor(...vColor)
-      doc.setFontSize(6.5)
-      doc.text(verdict, legX + 14, legY + 4.5)
-      legX += 58
-    })
-    y = legY + 9
-  } else {
-    doc.setTextColor(...INK5)
-    doc.setFontSize(9)
-    doc.setFont('LiberationSans', 'italic')
-    doc.text('Szenarien-Daten nicht verfugbar.', ML, y + 10)
-    y += 20
-  }
-
-  // ─── Scenario comparison table ─────────────────────────────────────────────
-
-  checkBreak(60)
-  section('Szenarien im Vergleich')
-
-  const scenariosDisplay = [
-    {
-      label: 'Optimistisch', color: GREEN, rate: 5.0, inflation: 1.0,
-      ageWhenBroke: data.scenarios?.optimistic.ageWhenBroke ?? null,
-      cashflow: data.scenarios?.optimistic.yearlyCashflow ?? [],
-    },
-    {
-      label: 'Neutral', color: NAVY, rate: 3.5, inflation: 1.5,
-      ageWhenBroke: data.scenarios?.neutral.ageWhenBroke ?? analysis.ageWhenBroke,
-      cashflow: data.scenarios?.neutral.yearlyCashflow ?? [],
-    },
-    {
-      label: 'Pessimistisch', color: RED, rate: 1.0, inflation: 2.5,
-      ageWhenBroke: data.scenarios?.pessimistic.ageWhenBroke ?? null,
-      cashflow: data.scenarios?.pessimistic.yearlyCashflow ?? [],
-    },
-  ]
-
-  // Table header
-  doc.setFillColor(...NAVY)
-  doc.rect(ML, y, CW, 9, 'F')
-  doc.setTextColor(...WHITE)
-  doc.setFontSize(8)
-  doc.setFont('LiberationSans', 'bold')
-  const scCols = [ML + 3, ML + 42, ML + 88, ML + 120, ML + 145, W - MR - 3]
-  doc.text('Szenario', scCols[0], y + 6)
-  doc.text('Rendite/Infl.', scCols[1], y + 6)
-  doc.text('Vermogen 80', scCols[2], y + 6)
-  doc.text('Vermogen 90', scCols[3], y + 6)
-  doc.text('Reicht bis', scCols[4], y + 6)
-  y += 9
-
-  scenariosDisplay.forEach((sc, idx) => {
-    checkBreak(12)
-    const rowBg = idx % 2 === 0 ? INK1 : ([255, 255, 255] as [number, number, number])
-    doc.setFillColor(...rowBg)
-    doc.rect(ML, y, CW, 11, 'F')
-    doc.setFillColor(...sc.color)
-    doc.rect(ML, y, 3, 11, 'F')
-    doc.setTextColor(...INK)
-    doc.setFontSize(9)
-    doc.setFont('LiberationSans', 'bold')
-    doc.text(sc.label, scCols[0] + 5, y + 7)
-    doc.setFont('LiberationSans', 'normal')
-    doc.text(`${sc.rate}% / ${sc.inflation}%`, scCols[1], y + 7)
-
-    // Scenario-specific wealth at age 80 and 90
-    const wealthAt80 = sc.cashflow.find((r: { age: number; wealthEndOfYear: number }) => r.age === 80)?.wealthEndOfYear ?? 0
-    const wealthAt90 = sc.cashflow.find((r: { age: number; wealthEndOfYear: number }) => r.age === 90)?.wealthEndOfYear ?? 0
-
-    const w80Color: [number, number, number] = wealthAt80 > 0 ? GREEN : RED
-    const w90Color: [number, number, number] = wealthAt90 > 0 ? GREEN : RED
-    doc.setTextColor(...w80Color)
-    doc.text(wealthAt80 > 0 ? `CHF ${fmt(wealthAt80)}` : 'Aufgezehrt', scCols[2], y + 7)
-    doc.setTextColor(...w90Color)
-    doc.text(wealthAt90 > 0 ? `CHF ${fmt(wealthAt90)}` : 'Aufgezehrt', scCols[3], y + 7)
-
-    doc.setTextColor(...INK)
-    const brokeLabel = (sc.ageWhenBroke == null || sc.ageWhenBroke >= 99) ? 'Bis 95+' : `Bis Alter ${sc.ageWhenBroke}`
-    doc.text(brokeLabel, scCols[4], y + 7)
-    y += 11
-  })
-
-  y += 8
-
-  // ═══════════════════════════════════════════════════════════════════════════
-  // SEITE 3: VERMÖGENSAUFSCHLÜSSELUNG + FRÜHPENSIONIERUNG
-  // ═══════════════════════════════════════════════════════════════════════════
-  addPage()
-
-  // ─── Wealth Breakdown ─────────────────────────────────────────────────────
-
-  section('Vermogen bei Pensionierung', 'Aufschlusselung der Vermogenskomponenten')
+  let h = pageHeader(names, dateStr, 3)
+  h += sectionBar('Vermögen bei Pensionierung', 'Aufschlüsselung der Vermögenskomponenten')
 
   if (data.wealthBreakdown) {
     const wb = data.wealthBreakdown
-    const breakdownRows: Array<[string, number, boolean]> = [
-      ['Sparkonto / Bankguthaben (proj.)', wb.sparkontoProj, false],
-      ['Wertschriften (proj.)', wb.wertProj, false],
-      ['Saule 3a (proj. bei Pensionierung)', wb.p3a, false],
-      ['PK-Kapitalbezug (brutto)', wb.pkCap, false],
-      ['Freizugigkeitsguthaben (proj.)', wb.fzCap, false],
-      ['Wohneigentum (Nettowert)', wb.propEquity, false],
-      ['Angesparte Ersparnisse (proj.)', wb.accSavings, false],
-    ].filter(r => (r[1] as number) > 0) as Array<[string, number, boolean]>
+    const rows: [string, number][] = [
+      ['Sparkonto / Bankguthaben (proj.)', wb.sparkontoProj],
+      ['Wertschriften (proj.)', wb.wertProj],
+      ['Säule 3a (proj. bei Pensionierung)', wb.p3a],
+      ['PK-Kapitalbezug (brutto)', wb.pkCap],
+      ['Freizügigkeitsguthaben (proj.)', wb.fzCap],
+      ['Wohneigentum (Nettowert)', wb.propEquity],
+      ['Angesparte Ersparnisse (proj.)', wb.accSavings],
+    ].filter(r => (r[1] as number) > 0) as [string, number][]
 
-    breakdownRows.forEach(([label, val], i) => {
-      checkBreak(10)
-      const bg = i % 2 === 0 ? INK1 : ([255, 255, 255] as [number, number, number])
-      doc.setFillColor(...bg)
-      doc.rect(ML, y - 5, CW, 8, 'F')
-      doc.setFontSize(9.5)
-      doc.setFont('LiberationSans', 'normal')
-      doc.setTextColor(...INK)
-      doc.text(label, ML + 3, y)
-      doc.text(`CHF ${fmt(val)}`, W - MR - 3, y, { align: 'right' })
-      y += 8
-      doc.setDrawColor(...BORDER)
-      doc.line(ML, y - 1, W - MR, y - 1)
-    })
-
-    // Note about projection
-    if (breakdownRows.length > 0) {
-      doc.setFontSize(7.5)
-      doc.setFont('LiberationSans', 'italic')
-      doc.setTextColor(...INK5)
-      doc.text('(inkl. Projektion bis Pensionierungsalter)', ML + 3, y + 3)
-      y += 8
-    }
-
-    // Total row (navy)
-    checkBreak(12)
-    doc.setFillColor(...NAVY)
-    doc.rect(ML, y - 4, CW, 12, 'F')
-    doc.setTextColor(...WHITE)
-    doc.setFontSize(10)
-    doc.setFont('LiberationSans', 'bold')
-    doc.text('Total Vermogen bei Pensionierung', ML + 3, y + 2)
-    doc.text(`CHF ${fmt(wb.total)}`, W - MR - 3, y + 2, { align: 'right' })
-    y += 16
+    h += `<table style="width:100%;border-collapse:collapse">
+      ${rows.map(([l, v], i) => tableRow(l, `CHF ${fmt(v)}`, { bg: i % 2 === 0 ? C.ink1 : 'white' })).join('')}
+      <tr style="background:${C.navy};color:white">
+        <td style="padding:6px 8px;font-size:10px;font-weight:700">Total Vermögen bei Pensionierung</td>
+        <td style="padding:6px 8px;text-align:right;font-size:10px;font-weight:700">CHF ${fmt(wb.total)}</td>
+      </tr>
+    </table>
+    <p style="font-size:8px;color:${C.ink5};margin:4px 0 10px">(inkl. Projektion bis Pensionierungsalter)</p>`
   } else if (data.wealthAtRetirement && data.wealthAtRetirement > 0) {
-    // Fallback: simple rows
-    const wealthRows: Array<[string, string]> = [
-      data.freeAssets && data.freeAssets > 0 ? ['Bankguthaben / Sparkonten', `CHF ${fmtCHF(data.freeAssets)}`] : null,
-      data.balance3a1 && data.balance3a1 > 0 ? ['Saule 3a (proj. bei Pensionierung)', `CHF ${fmtCHF(data.balance3a1)}`] : null,
-      data.fzBalance1 && data.fzBalance1 > 0 ? ['Freizugigkeitsguthaben (proj.)', `CHF ${fmtCHF(data.fzBalance1)}`] : null,
-      data.pkCapital1 && data.pkCapital1 > 0 ? ['PK-Kapitalbezug (brutto)', `CHF ${fmtCHF(data.pkCapital1)}`] : null,
-      ['Total Vermogen bei Pensionierung', `CHF ${fmtCHF(data.wealthAtRetirement)}`],
-    ].filter(Boolean) as [string, string][]
-
-    wealthRows.forEach((r, i) => {
-      const isTotal = i === wealthRows.length - 1
-      checkBreak(10)
-      if (isTotal) {
-        doc.setFillColor(...NAVY)
-        doc.rect(ML, y - 4, CW, 10, 'F')
-        doc.setTextColor(...WHITE)
-      } else {
-        const bg = i % 2 === 0 ? INK1 : ([255, 255, 255] as [number, number, number])
-        doc.setFillColor(...bg)
-        doc.rect(ML, y - 4, CW, 10, 'F')
-        doc.setTextColor(...INK)
-      }
-      doc.setFontSize(10)
-      doc.setFont('LiberationSans', isTotal ? 'bold' : 'normal')
-      doc.text(r[0], ML + 3, y)
-      doc.text(r[1], W - MR - 3, y, { align: 'right' })
-      y += 10
-    })
+    const fallback: [string, string][] = [
+      ...(data.freeAssets ? [['Bankguthaben / Sparkonten', `CHF ${fmt(data.freeAssets)}`] as [string, string]] : []),
+      ...(data.balance3a1 ? [['Säule 3a (proj.)', `CHF ${fmt(data.balance3a1)}`] as [string, string]] : []),
+      ...(data.fzBalance1 ? [['Freizügigkeitsguthaben', `CHF ${fmt(data.fzBalance1)}`] as [string, string]] : []),
+      ...(data.pkCapital1 ? [['PK-Kapitalbezug (brutto)', `CHF ${fmt(data.pkCapital1)}`] as [string, string]] : []),
+      ['Total Vermögen bei Pensionierung', `CHF ${fmt(data.wealthAtRetirement)}`],
+    ]
+    h += `<table style="width:100%;border-collapse:collapse">
+      ${fallback.map(([l, v], i) => {
+        const isLast = i === fallback.length - 1
+        return isLast
+          ? `<tr style="background:${C.navy};color:white"><td style="padding:6px 8px;font-size:10px;font-weight:700">${l}</td><td style="padding:6px 8px;text-align:right;font-size:10px;font-weight:700">${v}</td></tr>`
+          : tableRow(l, v, { bg: i % 2 === 0 ? C.ink1 : 'white' })
+      }).join('')}
+    </table>`
   }
-
-  y += 4
-
-  // ─── Frühpensionierung (only if retirementAge < 65) ──────────────────────
 
   if (data.retirementAge1 < 65) {
-    const bridgeYears = 65 - data.retirementAge1
-    const bridgeCost = bridgeYears * data.monthlyBudget * 12
-
-    checkBreak(55)
-    section('Fruhpensionierung', `${bridgeYears} Jahr(e) vor Altersrente 65`)
-
-    const fpRows: Array<[string, string]> = [
-      ['Uberbruckungsjahre (bis AHV-Alter 65)', `${bridgeYears} Jahr(e)`],
-      ['Geschatzte Uberbruckungskosten', `CHF ${fmt(bridgeCost)}`],
-      ['AHV-Vorbezug ab 63 moglich', 'Kurzung: 6.8% pro Jahr (lebenslang)'],
-      ['AHV-Nichterwerbstatige Beitrag (ca.)', `CHF ${fmt(Math.round(data.monthlyBudget * 0.12 * 12))}/Jahr`],
-    ]
-    fpRows.forEach((r, i) => {
-      checkBreak(10)
-      const bg = i % 2 === 0 ? INK1 : ([255, 255, 255] as [number, number, number])
-      doc.setFillColor(...bg)
-      doc.rect(ML, y - 4, CW, 10, 'F')
-      doc.setFontSize(9.5)
-      doc.setFont('LiberationSans', 'normal')
-      doc.setTextColor(...INK)
-      doc.text(r[0], ML + 3, y)
-      doc.text(r[1], W - MR - 3, y, { align: 'right' })
-      y += 10
-    })
-
-    // Info box
-    checkBreak(18)
-    y += 2
-    doc.setFillColor(255, 249, 230)
-    doc.roundedRect(ML, y, CW, 14, 3, 3, 'F')
-    doc.setFontSize(8)
-    doc.setFont('LiberationSans', 'normal')
-    doc.setTextColor(100, 60, 0)
-    const fpNote = `Hinweis: Fruhpensionierung erfordert genugendes Privatvermogen zur Uberbruckung. PK-Rente wird fruher ausgezahlt (ggf. mit Kurzung). AHV-Beitrage als Nichterwerbstatige weiter entrichten.`
-    const fpLines = doc.splitTextToSize(fpNote, CW - 8)
-    doc.text(fpLines, ML + 4, y + 5)
-    y += 18
+    const bridge = 65 - data.retirementAge1
+    const cost = bridge * data.monthlyBudget * 12
+    h += sectionBar('Frühpensionierung', `${bridge} Jahr(e) vor Altersrente 65`)
+    h += `<table style="width:100%;border-collapse:collapse">
+      ${[
+        ['Überbrückungsjahre (bis AHV-Alter 65)', `${bridge} Jahr(e)`],
+        ['Geschätzte Überbrückungskosten', `CHF ${fmt(cost)}`],
+        ['AHV-Vorbezug ab 62 möglich', 'Kürzung: 6.8% pro Jahr (lebenslang)'],
+        ['AHV-Nichterwerbstätige Beitrag (ca.)', `CHF ${fmt(Math.round(data.monthlyBudget * 0.12 * 12))}/Jahr`],
+      ].map(([l, v], i) => tableRow(l, v, { bg: i % 2 === 0 ? C.ink1 : 'white' })).join('')}
+    </table>
+    <div style="background:#fffbeb;border-radius:5px;padding:10px 14px;margin-top:8px;font-size:9px;color:#78350f">
+      Hinweis: Frühpensionierung erfordert genügendes Privatvermögen zur Überbrückung. PK-Rente wird früher ausgezahlt (ggf. mit Kürzung). AHV-Beiträge als Nichterwerbstätige weiter entrichten.
+    </div>`
   }
 
-  // ═══════════════════════════════════════════════════════════════════════════
-  // SEITE 4: VORSORGEÜBERSICHT + STEUERANALYSE
-  // ═══════════════════════════════════════════════════════════════════════════
-  addPage()
-  section('Vorsorgeubersicht', 'Deine drei Vorsorgesaulen im Detail')
+  return pageDiv(h)
+}
 
-  const isCouple = !!(analysis.ahv.person2 && data.person2Name)
+function buildPage4(data: PdfData): string {
+  const { analysis } = data
+  const names      = data.person2Name ? `${data.person1Name} & ${data.person2Name}` : data.person1Name
+  const dateStr    = new Date().toLocaleDateString('de-CH')
+  const pkMonthly  = data.displayPkMonthly ?? analysis.pk.combinedMonthly
+  const ahvInkl13  = Math.round(analysis.ahv.combinedYearlyInkl13 / 12)
+  const total      = ahvInkl13 + pkMonthly
+  const isCouple   = !!(analysis.ahv.person2 && data.person2Name)
 
-  // 1. Säule – AHV
-  y += 2
-  subsection('1. Saule - AHV / IV')
+  let h = pageHeader(names, dateStr, 4)
+  h += sectionBar('Vorsorgeübersicht', 'Deine drei Vorsorgesäulen im Detail')
 
-  doc.setTextColor(...INK)
-  const ahvRows: [string, string][] = [
-    [isCouple ? 'AHV-Rente Person 1' : 'AHV-Rente', `CHF ${fmtCHF(analysis.ahv.person1?.monthlyRente ?? 0)}/Mt.`],
-    ...(isCouple ? [['AHV-Rente Person 2', `CHF ${fmtCHF(analysis.ahv.person2?.monthlyRente ?? 0)}/Mt.`] as [string, string]] : []),
-    ...(analysis.ahv.plafonReduction > 0 ? [['Plafonierung (Ehepaar)', `-CHF ${fmtCHF(analysis.ahv.plafonReduction)}/Mt.`] as [string, string]] : []),
-    ['13. AHV-Rente (auf 12 Mt. verteilt)', `+CHF ${fmtCHF(Math.round(analysis.ahv.combinedMonthly / 12))}/Mt.`],
-    ['Total AHV inkl. 13. Rente', `CHF ${fmtCHF(ahvMonthlyInkl13)}/Mt.`],
+  // 1. Säule
+  h += subBar('1. Säule · AHV / IV')
+  const ahvRows: [string, string, boolean][] = [
+    [isCouple ? 'AHV-Rente Person 1' : 'AHV-Rente', `CHF ${fmt(analysis.ahv.person1?.monthlyRente ?? 0)}/Mt.`, false],
+    ...(isCouple ? [[`AHV-Rente Person 2`, `CHF ${fmt(analysis.ahv.person2?.monthlyRente ?? 0)}/Mt.`, false] as [string, string, boolean]] : []),
+    ...(analysis.ahv.plafonReduction > 0 ? [[`Plafonierung (Ehepaar)`, `−CHF ${fmt(analysis.ahv.plafonReduction)}/Mt.`, false] as [string, string, boolean]] : []),
+    ['13. AHV-Rente (auf 12 Mt. verteilt)', `+CHF ${fmt(Math.round(analysis.ahv.combinedMonthly / 12))}/Mt.`, false],
+    ['Total AHV inkl. 13. Rente', `CHF ${fmt(ahvInkl13)}/Mt.`, true],
   ]
-  ahvRows.forEach(r => { checkBreak(8); row2col(r[0], r[1], r[0].startsWith('Total')) })
-  y += 6
+  h += `<table style="width:100%;border-collapse:collapse;margin-bottom:10px">
+    ${ahvRows.map(([l, v, bold], i) => tableRow(l, v, { bold, bg: bold ? C.ink1 : i % 2 === 0 ? 'white' : C.ink1 })).join('')}
+  </table>`
 
-  // 2. Säule – PK
-  checkBreak(40)
-  subsection('2. Saule - Pensionskasse')
-
-  doc.setTextColor(...INK)
-  const pkRows: [string, string][] = [
-    ...(data.pkCapital1 && data.pkCapital1 > 0
-      ? [[isCouple ? 'PK-Kapitalbezug P1 (brutto)' : 'PK-Kapitalbezug (brutto)', `CHF ${fmtCHF(data.pkCapital1)}`] as [string, string]]
-      : []),
-    ...(pkMonthlyDisplay > 0
-      ? [[isCouple ? 'PK-Rente Person 1' : 'PK-Rente', `CHF ${fmtCHF(pkMonthlyDisplay)}/Mt.`] as [string, string]]
-      : []),
-    ...(data.pkRate1 ? [['Umwandlungssatz', `${data.pkRate1}%`] as [string, string]] : []),
-    ['Total PK-Rente', `CHF ${fmtCHF(pkMonthlyDisplay)}/Mt.`],
+  // 2. Säule
+  h += subBar('2. Säule · Pensionskasse')
+  const pkRows: [string, string, boolean][] = [
+    ...(data.pkCapital1 && data.pkCapital1 > 0 ? [[isCouple ? 'PK-Kapitalbezug P1' : 'PK-Kapitalbezug (brutto)', `CHF ${fmt(data.pkCapital1)}`, false] as [string, string, boolean]] : []),
+    ...(pkMonthly > 0 ? [[isCouple ? 'PK-Rente Person 1' : 'PK-Rente', `CHF ${fmt(pkMonthly)}/Mt.`, false] as [string, string, boolean]] : []),
+    ...(data.pkRate1 ? [[`Umwandlungssatz`, `${data.pkRate1}%`, false] as [string, string, boolean]] : []),
+    ['Total PK-Rente', `CHF ${fmt(pkMonthly)}/Mt.`, true],
   ]
-  pkRows.forEach(r => { checkBreak(8); row2col(r[0], r[1], r[0].startsWith('Total')) })
-  y += 6
+  h += `<table style="width:100%;border-collapse:collapse;margin-bottom:10px">
+    ${pkRows.map(([l, v, bold], i) => tableRow(l, v, { bold, bg: bold ? C.ink1 : i % 2 === 0 ? 'white' : C.ink1 })).join('')}
+  </table>`
 
-  // 3. Säule – Private Vorsorge
-  checkBreak(40)
-  subsection('3. Saule - Privates Vorsorgevermogen')
-
-  doc.setTextColor(...INK)
+  // 3. Säule
+  h += subBar('3. Säule · Privates Vorsorgevermögen')
   const p3Rows: [string, string][] = [
-    ...(data.balance3a1 && data.balance3a1 > 0 ? [['Saule 3a (bei Pensionierung)', `CHF ${fmtCHF(data.balance3a1)}`] as [string, string]] : []),
-    ...(data.fzBalance1 && data.fzBalance1 > 0 ? [['Freizugigkeitsguthaben (bei Pensionierung)', `CHF ${fmtCHF(data.fzBalance1)}`] as [string, string]] : []),
-    ...(data.hasProperty ? [['Wohneigentum (Marktwert)', `CHF ${fmtCHF(data.propertyValue ?? 0)}`] as [string, string]] : []),
+    ...(data.balance3a1 && data.balance3a1 > 0 ? [['Säule 3a (bei Pensionierung)', `CHF ${fmt(data.balance3a1)}`] as [string, string]] : []),
+    ...(data.fzBalance1 && data.fzBalance1 > 0 ? [['Freizügigkeitsguthaben (bei Pensionierung)', `CHF ${fmt(data.fzBalance1)}`] as [string, string]] : []),
+    ...(data.hasProperty ? [['Wohneigentum (Marktwert)', `CHF ${fmt(data.propertyValue ?? 0)}`] as [string, string]] : []),
   ]
-
   if (p3Rows.length === 0) {
-    doc.setTextColor(...INK5)
-    doc.setFontSize(9)
-    doc.setFont('LiberationSans', 'italic')
-    doc.text('Keine privaten Vorsorgewerte erfasst.', ML + 3, y)
-    y += 8
+    h += `<p style="font-size:9px;color:${C.ink5};font-style:italic;padding:4px 8px;margin-bottom:8px">Keine privaten Vorsorgewerte erfasst.</p>`
   } else {
-    p3Rows.forEach(r => { checkBreak(8); row2col(r[0], r[1]) })
+    h += `<table style="width:100%;border-collapse:collapse;margin-bottom:8px">
+      ${p3Rows.map(([l, v], i) => tableRow(l, v, { bg: i % 2 === 0 ? C.ink1 : 'white' })).join('')}
+    </table>`
   }
 
-  y += 4
-
-  // Total income row
-  checkBreak(16)
-  doc.setFillColor(...NAVY)
-  doc.rect(ML, y - 4, CW, 16, 'F')
-  doc.setTextColor(...WHITE)
-  doc.setFontSize(10)
-  doc.setFont('LiberationSans', 'bold')
-  doc.text('Total monatliches Renteneinkommen', ML + 3, y)
-  doc.text(`CHF ${fmtCHF(effectiveTotalMonthly)}/Mt.`, W - MR - 3, y, { align: 'right' })
-  doc.setFontSize(7.5)
-  doc.setFont('LiberationSans', 'normal')
-  doc.setTextColor(210, 225, 255)
-  doc.text(`Pensionierungsalter ${data.retirementAge1} Jahre - AHV inkl. 13. Rente + PK`, ML + 3, y + 6)
-  y += 20
-
-  // ─── Tax Analysis ──────────────────────────────────────────────────────────
+  h += `<div style="background:${C.navy};color:white;padding:8px 12px;border-radius:4px;display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+    <div>
+      <div style="font-size:10px;font-weight:700">Total monatliches Renteneinkommen</div>
+      <div style="font-size:8px;color:#b0c8f0">Pensionierungsalter ${data.retirementAge1} Jahre · AHV inkl. 13. Rente + PK</div>
+    </div>
+    <div style="font-size:12px;font-weight:700">CHF ${fmt(total)}/Mt.</div>
+  </div>`
 
   if (data.taxData) {
     const td = data.taxData
-    checkBreak(30)
-    section('Steueranalyse', 'Steuerliche Auswirkungen im Ruhestand')
+    h += sectionBar('Steueranalyse', 'Steuerliche Auswirkungen im Ruhestand')
+    h += `<table style="width:100%;border-collapse:collapse;margin-bottom:10px">
+      ${tableRow('Einkommenssteuer im Ruhestand (geschätzt)', `CHF ${fmt(td.annualRetirementTax)}/Jahr`, { bg: C.ink1, color: C.red })}
+      ${tableRow('Grenzsteuersatz', `${Math.round(td.marginalRate * 100)}%`, { bg: 'white' })}
+    </table>`
 
-    // Annual retirement tax
-    checkBreak(10)
-    const bg0 = INK1
-    doc.setFillColor(...bg0)
-    doc.rect(ML, y - 4, CW, 10, 'F')
-    doc.setFontSize(9.5)
-    doc.setFont('LiberationSans', 'normal')
-    doc.setTextColor(...INK)
-    doc.text('Einkommenssteuer im Ruhestand (geschatzt)', ML + 3, y)
-    doc.setTextColor(...RED)
-    doc.text(`CHF ${fmt(td.annualRetirementTax)}/Jahr`, W - MR - 3, y, { align: 'right' })
-    doc.setTextColor(...INK)
-    y += 10
-
-    // Marginal rate
-    checkBreak(10)
-    doc.setFillColor(255, 255, 255)
-    doc.rect(ML, y - 4, CW, 10, 'F')
-    doc.text('Grenzsteuersatz', ML + 3, y)
-    doc.text(`${Math.round(td.marginalRate * 100)}%`, W - MR - 3, y, { align: 'right' })
-    y += 10
-
-    // PK variant comparison table
     if (td.pkVariant) {
-      checkBreak(50)
-      y += 4
-
-      doc.setFontSize(9)
-      doc.setFont('LiberationSans', 'bold')
-      doc.setTextColor(...NAVY)
-      doc.text('PK-Bezugsvarianten: Steuervergleich', ML + 2, y)
-      y += 6
-
-      // Header
-      doc.setFillColor(...NAVY2)
-      doc.rect(ML, y, CW, 8, 'F')
-      doc.setTextColor(...WHITE)
-      doc.setFontSize(8)
-      doc.setFont('LiberationSans', 'bold')
-      const pkVCols = [ML + 3, ML + 55, ML + 105, W - MR - 3]
-      doc.text('Variante', pkVCols[0], y + 5.5)
-      doc.text('Einmalige Steuer', pkVCols[1], y + 5.5)
-      doc.text('Laufend/Jahr', pkVCols[2], y + 5.5)
-      doc.text('Total 20 J.', pkVCols[3], y + 5.5, { align: 'right' })
-      y += 8
-
-      const pkVRows = [
-        { label: 'Vollrente', oneTime: 0, annual: td.pkVariant.rente.annual },
-        { label: 'Vollkapital', oneTime: td.pkVariant.kapital.oneTime, annual: td.pkVariant.kapital.annual },
-        { label: 'Mix 50/50', oneTime: td.pkVariant.mix.oneTime, annual: td.pkVariant.mix.annual },
-      ]
-      pkVRows.forEach((r, i) => {
-        checkBreak(10)
-        const rowBg = i % 2 === 0 ? INK1 : ([255, 255, 255] as [number, number, number])
-        doc.setFillColor(...rowBg)
-        doc.rect(ML, y, CW, 9, 'F')
-        doc.setFontSize(9)
-        doc.setFont('LiberationSans', 'normal')
-        doc.setTextColor(...INK)
-        doc.text(r.label, pkVCols[0], y + 6)
-        doc.text(r.oneTime > 0 ? `CHF ${fmt(r.oneTime)}` : '-', pkVCols[1], y + 6)
-        doc.text(`CHF ${fmt(r.annual)}`, pkVCols[2], y + 6)
-        const total20 = r.oneTime + r.annual * 20
-        doc.text(`CHF ${fmt(total20)}`, pkVCols[3], y + 6, { align: 'right' })
-        y += 9
-      })
-      y += 4
+      h += `<p style="font-size:10px;font-weight:700;color:${C.navy};margin:6px 0 4px">PK-Bezugsvarianten: Steuervergleich</p>
+      <table style="width:100%;border-collapse:collapse;margin-bottom:10px">
+        <thead><tr style="background:${C.navy2};color:white">
+          <th style="padding:5px 8px;text-align:left;font-size:9px">Variante</th>
+          <th style="padding:5px 8px;text-align:right;font-size:9px">Einmalige Steuer</th>
+          <th style="padding:5px 8px;text-align:right;font-size:9px">Laufend/Jahr</th>
+          <th style="padding:5px 8px;text-align:right;font-size:9px">Total 20 J.</th>
+        </tr></thead><tbody>
+        ${[
+          { l: 'Vollrente',  ot: 0,                          an: td.pkVariant.rente.annual },
+          { l: 'Vollkapital', ot: td.pkVariant.kapital.oneTime, an: td.pkVariant.kapital.annual },
+          { l: 'Mix 50/50',  ot: td.pkVariant.mix.oneTime,   an: td.pkVariant.mix.annual },
+        ].map((r, i) => `<tr style="background:${i % 2 === 0 ? C.ink1 : 'white'}">
+          <td style="padding:5px 8px;font-size:9px">${r.l}</td>
+          <td style="padding:5px 8px;text-align:right;font-size:9px">${r.ot > 0 ? `CHF ${fmt(r.ot)}` : '–'}</td>
+          <td style="padding:5px 8px;text-align:right;font-size:9px">CHF ${fmt(r.an)}</td>
+          <td style="padding:5px 8px;text-align:right;font-size:9px">CHF ${fmt(r.ot + r.an * 20)}</td>
+        </tr>`).join('')}
+        </tbody>
+      </table>`
     }
 
-    // 3a staffled withdrawal savings
     if (td.thirdPillarSavings != null && td.thirdPillarWorstTax != null && td.thirdPillarOptimalTax != null) {
-      checkBreak(30)
-      y += 2
-      doc.setFontSize(9)
-      doc.setFont('LiberationSans', 'bold')
-      doc.setTextColor(...NAVY)
-      doc.text('Saule 3a: Staffelbezug Steueroptimierung', ML + 2, y)
-      y += 6
-
-      const s3aRows: [string, string][] = [
-        ['Schlechtester Fall (alle auf einmal)', `CHF ${fmt(td.thirdPillarWorstTax)}`],
-        ['Optimaler Staffelbezug', `CHF ${fmt(td.thirdPillarOptimalTax)}`],
-        ['Steuerersparnis durch Staffelung', `CHF ${fmt(td.thirdPillarSavings)}`],
-      ]
-      s3aRows.forEach((r, i) => {
-        checkBreak(9)
-        const rowBg = i % 2 === 0 ? INK1 : ([255, 255, 255] as [number, number, number])
-        doc.setFillColor(...rowBg)
-        doc.rect(ML, y - 4, CW, 9, 'F')
-        doc.setFontSize(9)
-        doc.setFont('LiberationSans', i === 2 ? 'bold' : 'normal')
-        doc.setTextColor(i === 2 ? GREEN[0] : INK[0], i === 2 ? GREEN[1] : INK[1], i === 2 ? GREEN[2] : INK[2])
-        doc.text(r[0], ML + 3, y)
-        doc.text(r[1], W - MR - 3, y, { align: 'right' })
-        y += 9
-      })
-      y += 4
+      h += `<p style="font-size:10px;font-weight:700;color:${C.navy};margin:6px 0 4px">Säule 3a: Staffelbezug Steueroptimierung</p>
+      <table style="width:100%;border-collapse:collapse">
+        ${tableRow('Schlechtester Fall (alle auf einmal)', `CHF ${fmt(td.thirdPillarWorstTax)}`, { bg: C.ink1 })}
+        ${tableRow('Optimaler Staffelbezug', `CHF ${fmt(td.thirdPillarOptimalTax)}`, { bg: 'white' })}
+        ${tableRow('Steuerersparnis durch Staffelung', `CHF ${fmt(td.thirdPillarSavings)}`, { bold: true, bg: C.ink1, color: C.green })}
+      </table>`
     }
 
-    // PK-Einkauf tax savings
     if (data.pkEinkaufData && data.pkEinkaufData.proJahr > 0) {
       const pk = data.pkEinkaufData
-      checkBreak(40)
-      y += 2
-      doc.setFontSize(9)
-      doc.setFont('LiberationSans', 'bold')
-      doc.setTextColor(...NAVY)
-      doc.text('PK-Einkauf: Steuerersparnis', ML + 2, y)
-      y += 6
-
-      const pkERows: [string, string][] = [
-        ['Einkauf pro Jahr', `CHF ${fmt(pk.proJahr)}`],
-        ['Effektive Jahre', `${pk.effJahre} Jahre`],
-        ['Total Einkauf', `CHF ${fmt(pk.total)}`],
-        ['Steuerersparnis gesamt', `CHF ${fmt(pk.taxSaving)}`],
-        ['PK-Rente vorher', `CHF ${fmt(pk.renteMonatBefore)}/Mt.`],
-        ['PK-Rente nachher', `CHF ${fmt(pk.renteMonatAfter)}/Mt.`],
-      ]
-      pkERows.forEach((r, i) => {
-        checkBreak(9)
-        const rowBg = i % 2 === 0 ? INK1 : ([255, 255, 255] as [number, number, number])
-        doc.setFillColor(...rowBg)
-        doc.rect(ML, y - 4, CW, 9, 'F')
-        doc.setFontSize(9)
-        doc.setFont('LiberationSans', i === 3 ? 'bold' : 'normal')
-        doc.setTextColor(i === 3 ? GREEN[0] : INK[0], i === 3 ? GREEN[1] : INK[1], i === 3 ? GREEN[2] : INK[2])
-        doc.text(r[0], ML + 3, y)
-        doc.text(r[1], W - MR - 3, y, { align: 'right' })
-        y += 9
-      })
-      y += 4
+      h += `<p style="font-size:10px;font-weight:700;color:${C.navy};margin:10px 0 4px">PK-Einkauf: Steuerersparnis</p>
+      <table style="width:100%;border-collapse:collapse">
+        ${[
+          ['Einkauf pro Jahr', `CHF ${fmt(pk.proJahr)}`],
+          ['Effektive Jahre', `${pk.effJahre} Jahre`],
+          ['Total Einkauf', `CHF ${fmt(pk.total)}`],
+          ['Steuerersparnis gesamt', `CHF ${fmt(pk.taxSaving)}`],
+          ['PK-Rente vorher', `CHF ${fmt(pk.renteMonatBefore)}/Mt.`],
+          ['PK-Rente nachher', `CHF ${fmt(pk.renteMonatAfter)}/Mt.`],
+        ].map(([l, v], i) => tableRow(l, v, { bg: i % 2 === 0 ? C.ink1 : 'white', bold: i === 3, color: i === 3 ? C.green : C.ink })).join('')}
+      </table>`
     }
   }
 
-  // ═══════════════════════════════════════════════════════════════════════════
-  // SEITE 5: MEINE ENTSCHEIDUNGEN + EMPFEHLUNGEN
-  // ═══════════════════════════════════════════════════════════════════════════
-  addPage()
-  section('Meine Entscheidungen', 'Deine getroffenen Vorsorgeentscheide')
+  return pageDiv(h)
+}
 
-  // Decision rows
-  const decisionRows: Array<[string, string, string]> = [
-    [
-      'AHV-Bezug',
-      data.ahvChoiceLabel ?? 'Noch nicht gewahlt',
-      data.ahvChoiceLabel?.includes('Vorbezug')
-        ? 'Kurzung wirkt lebenslang. Gut abwagen!'
-        : data.ahvChoiceLabel?.includes('Aufschub')
-        ? 'Erhoht Rente lebenslang. Kapital erforderlich.'
-        : 'Ordentlicher Bezug mit 65.'
-    ],
-    [
-      'PK-Bezug',
-      data.pkChoiceLabel ?? 'Noch nicht gewahlt',
-      data.pkChoiceLabel === 'Vollrente'
-        ? 'Lebenslange Rente, kein Kapitalrisiko.'
-        : data.pkChoiceLabel === 'Vollkapitalbezug'
-        ? 'Einmaliger Kapitalzufluss, selbst anlegen/verwalten.'
-        : data.pkChoiceLabel === 'Mix 50/50'
-        ? 'Kombination: Teils Rente, teils Kapital.'
-        : 'Noch kein Entscheid getroffen.'
-    ],
-    [
-      'Vermogensstrategie',
-      data.withdrawalStrategyLabel ?? 'Noch nicht gewahlt',
-      data.withdrawalStrategyLabel?.includes('Vermogensverzehr')
-        ? 'Kapital wird bis Zielalter aufgebraucht.'
-        : data.withdrawalStrategyLabel?.includes('Kapitalerhalt')
-        ? 'Nur Rendite wird konsumiert, Kapital bleibt erhalten.'
-        : 'Noch kein Entscheid getroffen.'
-    ],
+function buildPage5(data: PdfData): string {
+  const { analysis } = data
+  const names   = data.person2Name ? `${data.person1Name} & ${data.person2Name}` : data.person1Name
+  const dateStr = new Date().toLocaleDateString('de-CH')
+  const vLabel  = analysis.verdict === 'green' ? 'Gut aufgestellt' : analysis.verdict === 'yellow' ? 'Anpassungen empfohlen' : 'Handlungsbedarf'
+  const vColor  = analysis.verdict === 'green' ? C.green : analysis.verdict === 'yellow' ? C.amber : C.red
+
+  let h = pageHeader(names, dateStr, 5)
+  h += sectionBar('Meine Entscheidungen', 'Deine getroffenen Vorsorgeentscheide')
+
+  const decisions = [
+    { t: 'AHV-Bezug', v: data.ahvChoiceLabel ?? 'Noch nicht gewählt',
+      i: data.ahvChoiceLabel?.includes('Vorbezug') ? 'Kürzung wirkt lebenslang. Gut abwägen!'
+        : data.ahvChoiceLabel?.includes('Aufschub') ? 'Erhöht Rente lebenslang. Kapital erforderlich.'
+        : 'Ordentlicher Bezug mit 65.' },
+    { t: 'PK-Bezug', v: data.pkChoiceLabel ?? 'Noch nicht gewählt',
+      i: data.pkChoiceLabel === 'Vollrente' ? 'Lebenslange Rente, kein Kapitalrisiko.'
+        : data.pkChoiceLabel === 'Vollkapitalbezug' ? 'Einmaliger Kapitalzufluss, selbst anlegen/verwalten.'
+        : data.pkChoiceLabel === 'Mix 50/50' ? 'Kombination: Teils Rente, teils Kapital.'
+        : 'Noch kein Entscheid getroffen.' },
+    { t: 'Vermögensstrategie', v: data.withdrawalStrategyLabel ?? 'Noch nicht gewählt',
+      i: data.withdrawalStrategyLabel?.includes('Vermögensverzehr') ? 'Kapital wird bis Zielalter aufgebraucht.'
+        : data.withdrawalStrategyLabel?.includes('Kapitalerhalt') ? 'Nur Rendite wird konsumiert, Kapital bleibt erhalten.'
+        : 'Noch kein Entscheid getroffen.' },
+  ]
+  decisions.forEach((d, i) => {
+    h += `<div style="background:${i % 2 === 0 ? '#f5f7fc' : 'white'};border:1px solid ${C.border};border-radius:5px;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;margin-bottom:7px">
+      <div>
+        <div style="font-size:8px;color:${C.navy2};font-weight:700;text-transform:uppercase;letter-spacing:0.06em">${d.t}</div>
+        <div style="font-size:12px;font-weight:700;color:${C.navy};margin-top:3px">${d.v}</div>
+      </div>
+      <div style="font-size:9px;color:${C.ink5};max-width:45%;text-align:right">${d.i}</div>
+    </div>`
+  })
+
+  h += sectionBar('Handlungsempfehlungen', `Priorisierte Massnahmen · Bewertung: ${vLabel}`)
+
+  const recs = analysis.verdict === 'green' ? [
+    { t: 'Säule-3a-Gelder gestaffelt beziehen.', p: 'mittel', d: 'Bezug über 3–5 Jahre nutzt den Progressionsvorteil und spart erheblich Steuern.' },
+    { t: 'Anlagestrategie auf Pensionierungsrisiko prüfen.', p: 'mittel', d: 'Aktienquote 5–10 Jahre vor Pensionierung auf 40–50% reduzieren.' },
+    { t: 'PK-Einkauf zur steuerlichen Optimierung prüfen.', p: 'niedrig', d: 'Steuerlich voll abzugsfähig; bei Grenzsteuersatz 25% spart CHF 50\'000 ca. CHF 12\'500 Steuern.' },
+    { t: 'Nachlassplanung aktualisieren.', p: 'niedrig', d: 'Testament, PK-Begünstigungsklauseln und Lebensversicherungen regelmässig prüfen.' },
+  ] : analysis.verdict === 'yellow' ? [
+    { t: 'AHV-Beitragslücken schliessen.', p: 'hoch', d: 'Jedes fehlende Beitragsjahr kürzt die AHV-Rente lebenslang um ~2.3%.' },
+    { t: 'PK-Einkauf prüfen.', p: 'hoch', d: 'CHF 50\'000 Einkauf spart ~CHF 12\'500 Steuern und steigert die PK-Rente nachhaltig.' },
+    { t: '3a-Einzahlungen maximieren.', p: 'mittel', d: 'CHF 7\'258/Jahr (mit PK). Senkt das steuerbare Einkommen direkt.' },
+    { t: 'Teilpensionierung prüfen.', p: 'mittel', d: 'Stufenpensionierung optimiert die Steuerbelastung und reduziert Einkommensverlust.' },
+  ] : [
+    { t: 'PK-Einkauf dringend prüfen.', p: 'hoch', d: 'Wirksamste Massnahme – steuerlich optimal und erhöht die lebenslange Rente.' },
+    { t: 'AHV-Aufschub evaluieren.', p: 'hoch', d: 'Aufschub um 1 Jahr erhöht die AHV-Rente lebenslang um 5.2%.' },
+    { t: 'Rentenbeginn verschieben oder Budget anpassen.', p: 'hoch', d: 'Jedes zusätzliche Erwerbsjahr verbessert AHV, PK und reduziert Vermögensverzehr.' },
+    { t: 'Professionelle Vorsorgeberatung in Anspruch nehmen.', p: 'hoch', d: 'Bei kritischer Vorsorgelücke ist CFP-Beratung dringend empfohlen.' },
   ]
 
-  decisionRows.forEach(([topic, choice, impact], i) => {
-    checkBreak(24)
-    const bg = i % 2 === 0 ? [245, 247, 252] as [number, number, number] : [255, 255, 255] as [number, number, number]
-    doc.setFillColor(...bg)
-    doc.roundedRect(ML, y, CW, 20, 2, 2, 'F')
-    doc.setDrawColor(...BORDER)
-    doc.setLineWidth(0.3)
-    doc.roundedRect(ML, y, CW, 20, 2, 2, 'S')
-    doc.setLineWidth(0.2)
-
-    doc.setFontSize(8)
-    doc.setFont('LiberationSans', 'bold')
-    doc.setTextColor(...NAVY2)
-    doc.text(topic, ML + 4, y + 7)
-
-    doc.setFontSize(10)
-    doc.setFont('LiberationSans', 'bold')
-    doc.setTextColor(...NAVY)
-    doc.text(choice, ML + 4, y + 14)
-
-    doc.setFontSize(8)
-    doc.setFont('LiberationSans', 'normal')
-    doc.setTextColor(...INK5)
-    const impactLines: string[] = doc.splitTextToSize(impact, CW - 80)
-    doc.text(impactLines, W - MR - 4, y + 10, { align: 'right' })
-
-    y += 24
+  recs.forEach((r, i) => {
+    const pColor = r.p === 'hoch' ? C.red : r.p === 'mittel' ? C.amber : C.green
+    const pLabel = r.p === 'hoch' ? 'Dringend' : r.p === 'mittel' ? 'Empfohlen' : 'Optional'
+    h += `<div style="border-left:4px solid ${pColor};background:#fafafa;border-radius:0 5px 5px 0;padding:9px 14px;margin-bottom:7px">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:3px">
+        <span style="background:${pColor};color:white;font-size:8px;font-weight:700;padding:2px 7px;border-radius:10px;white-space:nowrap">${pLabel}</span>
+        <strong style="font-size:10px;color:${C.ink}">${i + 1}. ${r.t}</strong>
+      </div>
+      <div style="font-size:8.5px;color:${C.ink5}">${r.d}</div>
+    </div>`
   })
 
-  y += 6
+  return pageDiv(h)
+}
 
-  // ─── Handlungsempfehlungen ──────────────────────────────────────────────────
+function buildPage6(data: PdfData): string {
+  const names   = data.person2Name ? `${data.person1Name} & ${data.person2Name}` : data.person1Name
+  const dateStr = new Date().toLocaleDateString('de-CH')
+  const riskLabel = data.riskProfile === 'conservative' ? 'Konservativ' : data.riskProfile === 'growth' ? 'Wachstum' : 'Ausgewogen'
 
-  checkBreak(30)
-  section('Handlungsempfehlungen', `Priorisierte Massnahmen - Bewertung: ${verdictLabel}`)
+  let h = pageHeader(names, dateStr, 6)
+  h += sectionBar('Annahmen & Grundlagen', 'Verwendete Parameter für diese Analyse')
 
-  const allRecs: Array<{ text: string; priority: 'hoch' | 'mittel' | 'niedrig'; detail: string }> =
-    analysis.verdict === 'green' ? [
-      { text: 'Saule-3a-Gelder gestaffelt beziehen.', priority: 'mittel', detail: 'Bezug uber 3-5 Jahre nutzt den Progressionsvorteil und spart erheblich Steuern.' },
-      { text: 'Anlagestrategie auf Pensionierungsrisiko prufen.', priority: 'mittel', detail: 'Aktienquote 5-10 Jahre vor Pensionierung auf 40-50% reduzieren.' },
-      { text: 'PK-Einkauf zur steuerlichen Optimierung prufen.', priority: 'niedrig', detail: 'Steuerlich voll abzugsfahig; bei Grenzsteuersatz 25% spart CHF 50\'000 Einkauf ca. CHF 12\'500 Steuern.' },
-      { text: 'Nachlassplanung aktualisieren.', priority: 'niedrig', detail: 'Testament, PK-Begunstigungsklauseln und Lebensversicherungen regelmasig pruefen.' },
-    ] : analysis.verdict === 'yellow' ? [
-      { text: 'AHV-Beitragslucken schliessen.', priority: 'hoch', detail: 'Jedes fehlende Beitragsjahr kurzt die AHV-Rente lebenslang um ~2.3%.' },
-      { text: 'PK-Einkauf prufen.', priority: 'hoch', detail: `CHF 50'000 Einkauf spart ~CHF 12'500 Steuern und steigert die PK-Rente nachhaltig.` },
-      { text: '3a-Einzahlungen maximieren.', priority: 'mittel', detail: 'CHF 7\'258/Jahr (mit PK). Senkt das steuerbare Einkommen direkt.' },
-      { text: 'Teilpensionierung prufen.', priority: 'mittel', detail: 'Stufenpensionierung optimiert die Steuerbelastung und reduziert Einkommensverlust.' },
-    ] : [
-      { text: 'PK-Einkauf dringend prufen.', priority: 'hoch', detail: 'Wirksamste Massnahme - steuerlich optimal und erhoht die lebenslange Rente.' },
-      { text: 'AHV-Aufschub evaluieren.', priority: 'hoch', detail: 'Aufschub um 1 Jahr erhoht die AHV-Rente lebenslang um 5.2%.' },
-      { text: 'Rentenbeginn verschieben oder Budget anpassen.', priority: 'hoch', detail: `Jedes zusatzliche Erwerbsjahr verbessert AHV, PK und reduziert Vermogensverzehr.` },
-      { text: 'Professionelle Vorsorgeberatung in Anspruch nehmen.', priority: 'hoch', detail: 'Bei kritischer Vorsorgelucke ist CFP-Beratung dringend empfohlen.' },
-    ]
-
-  allRecs.slice(0, 4).forEach((rec, i) => {
-    const pColor = rec.priority === 'hoch' ? RED : rec.priority === 'mittel' ? AMBER : GREEN
-    const pLabel = rec.priority === 'hoch' ? 'Dringend' : rec.priority === 'mittel' ? 'Empfohlen' : 'Optional'
-
-    doc.setFontSize(9.5)
-    const titleLines: string[] = doc.splitTextToSize(`${i + 1}. ${rec.text}`, CW - 14)
-    doc.setFontSize(8)
-    const detailLines: string[] = doc.splitTextToSize(rec.detail, CW - 14)
-    const shownDetail = detailLines.slice(0, 2)
-
-    const boxH = 10 + titleLines.length * 5 + shownDetail.length * 4.5
-    checkBreak(boxH + 4)
-
-    doc.setFillColor(250, 250, 252)
-    doc.roundedRect(ML, y, CW, boxH, 3, 3, 'F')
-    doc.setFillColor(...pColor)
-    doc.roundedRect(ML, y, 3, boxH, 1, 1, 'F')
-
-    const pBadgeW = pLabel.length * 1.8 + 6
-    doc.setFillColor(...pColor)
-    doc.setTextColor(...WHITE)
-    doc.setFontSize(7)
-    doc.setFont('LiberationSans', 'bold')
-    doc.roundedRect(ML + 6, y + 3, pBadgeW, 5.5, 1.5, 1.5, 'F')
-    doc.text(pLabel, ML + 6 + pBadgeW / 2, y + 7.2, { align: 'center' })
-
-    doc.setTextColor(...INK)
-    doc.setFontSize(9.5)
-    doc.setFont('LiberationSans', 'bold')
-    doc.text(titleLines, ML + 6, y + 12)
-
-    doc.setFontSize(8)
-    doc.setFont('LiberationSans', 'normal')
-    doc.setTextColor(...INK5)
-    doc.text(shownDetail, ML + 6, y + 12 + titleLines.length * 5)
-
-    y += boxH + 4
-  })
-
-  // ═══════════════════════════════════════════════════════════════════════════
-  // SEITE 6: ANNAHMEN & DISCLAIMER
-  // ═══════════════════════════════════════════════════════════════════════════
-  addPage()
-  section('Annahmen & Grundlagen', 'Verwendete Parameter fur diese Analyse')
-
-  const max3aStr = data.hasPK === false
-    ? "CHF 36'288 p.a. (ohne PK / Selbstandigerwerbende)"
-    : data.hasPK === true
-    ? "CHF 7'258 p.a. (mit Pensionskasse)"
-    : "CHF 7'258 (mit PK) / CHF 36'288 (ohne PK)"
+  const kirchensteuerVal = data.konfession
+    ? ({ ohne: 'Nein', reformiert: 'Ja (evang.-ref.)', katholisch: 'Ja (röm.-kath.)', christkatholisch: 'Ja (christkath.)', anderes: 'Ja (andere)' }[data.konfession] ?? 'Nein')
+    : (data.kirchensteuer ? 'Ja' : 'Nein')
 
   const assumptions: [string, string][] = [
-    ['AHV-Daten', "Rentenskala 44, BSV 2026 - Min. CHF 14'700 / Max. CHF 29'400 - Einkommensgrenze CHF 88'200"],
+    ['AHV-Daten', "Rentenskala 44, BSV 2026 · Min. CHF 14'700 / Max. CHF 29'400"],
     ['Umwandlungssatz PK', `${data.pkRate1 ?? 5.4}% (BVG-Kennzahlen 2026)`],
     ['Risikoprofil', riskLabel],
     ['Rendite Neutral', '3.5% p.a. Anlagerendite, 1.5% p.a. Inflation'],
     ['Rendite Optimistisch', '5.0% p.a. Anlagerendite, 1.0% p.a. Inflation'],
     ['Rendite Pessimistisch', '1.0% p.a. Anlagerendite, 2.5% p.a. Inflation'],
     ['Planungshorizont', 'Bis Alter 95 Jahre'],
-    ['Steuerkanton', data.location?.kanton ?? (data.canton ?? '-')],
-    ['Kirchensteuer', data.konfession
-      ? ({ ohne: 'Nein', reformiert: 'Ja (evang.-ref.)', katholisch: 'Ja (röm.-kath.)', christkatholisch: 'Ja (christkath.)', anderes: 'Ja (andere)' }[data.konfession] ?? 'Nein')
-      : (data.kirchensteuer ? 'Ja' : 'Nein')],
+    ['Steuerkanton', data.location?.kanton ?? (data.canton ?? '–')],
+    ['Kirchensteuer', kirchensteuerVal],
     ['Steuergrundlagen', 'DBG 2026, kantonale Tarife (ESTV)'],
-    ['3a-Maximum 2026', max3aStr],
+    ['3a-Maximum 2026', data.hasPK === false ? "CHF 36'288 p.a. (ohne PK)" : "CHF 7'258 p.a. (mit Pensionskasse)"],
     ['Lebenserwartung', 'Mann: 85 Jahre, Frau: 87 Jahre (BFS 2024)'],
-    ['Kapitalbezug PK', 'Besteuerung nach Satzchen-Methode der Steuerverwaltung'],
   ]
 
-  const aLabelW = 56
-  const aValueW = CW - aLabelW - 3
+  h += `<table style="width:100%;border-collapse:collapse;margin-bottom:14px">
+    ${assumptions.map(([l, v], i) => `<tr style="background:${i % 2 === 0 ? C.ink1 : 'white'}">
+      <td style="padding:5px 8px;font-size:9px;font-weight:700;color:${C.navy};width:40%">${l}</td>
+      <td style="padding:5px 8px;font-size:9px;color:${C.ink}">${v}</td>
+    </tr>`).join('')}
+  </table>`
 
-  assumptions.forEach((a, i) => {
-    checkBreak(10)
-    doc.setFontSize(9)
-    doc.setFont('LiberationSans', 'normal')
-    const valueLines: string[] = doc.splitTextToSize(a[1], aValueW)
-    const rowH = Math.max(9, valueLines.length * 5 + 4)
+  h += `<div style="border:2px solid ${C.navy};border-radius:6px;padding:14px 18px;background:#f8f8fc">
+    <h3 style="color:${C.navy};font-size:11px;margin:0 0 9px">Wichtiger Hinweis</h3>
+    <p style="font-size:8.5px;color:${C.ink};margin:0 0 6px">Diese Analyse wurde von WealthWise auf Basis deiner persönlichen Angaben erstellt und dient ausschliesslich der Orientierung. Sie ersetzt keine professionelle Finanz- oder Vorsorgeberatung durch eine qualifizierte Fachperson (CFP, Vorsorgeberater).</p>
+    <p style="font-size:8.5px;color:${C.ink};margin:0 0 6px">Alle Berechnungen sind Richtwerte auf Basis vereinfachter Annahmen. Änderungen der gesetzlichen Grundlagen, deiner persönlichen Situation oder der Kapitalmarktentwicklung können die Ergebnisse wesentlich beeinflussen.</p>
+    <p style="font-size:8.5px;color:${C.ink};margin:0 0 6px">Für verbindliche Auskünfte wende dich an deine Pensionskasse, die zuständige Ausgleichskasse (SVA) oder einen zertifizierten Finanzplaner (fpvs.ch).</p>
+    <p style="font-size:8.5px;color:${C.ink5};margin:0">Dieser Prototyp wurde im Rahmen einer Masterarbeit an der Fachhochschule Nordwestschweiz (FHNW), MAS Information Systems Management 2026, entwickelt.</p>
+  </div>
+  <div style="background:${C.navy};color:white;padding:8px 12px;border-radius:4px;display:flex;justify-content:space-between;align-items:center;margin-top:12px">
+    <div><strong style="font-size:10px">WealthWise</strong>
+      <div style="font-size:8.5px;color:#b0c8f0">Digitale Vorsorgeplanung Schweiz</div>
+    </div>
+    <div style="text-align:right;font-size:8.5px;color:#b0c8f0">
+      <div>${dateStr}</div><div>Analyse für: ${names}</div>
+    </div>
+  </div>`
 
-    doc.setFillColor(...(i % 2 === 0 ? INK1 : ([255, 255, 255] as [number, number, number])))
-    doc.rect(ML, y - 5, CW, rowH, 'F')
+  return pageDiv(h)
+}
 
-    doc.setFont('LiberationSans', 'bold')
-    doc.setTextColor(...NAVY)
-    doc.text(a[0], ML + 2, y)
+// ── Main export ────────────────────────────────────────────────────────────────
 
-    doc.setFont('LiberationSans', 'normal')
-    doc.setTextColor(...INK)
-    doc.text(valueLines, ML + aLabelW, y)
+export async function exportPDF(data: PdfData): Promise<void> {
+  // Dynamic import — keeps html2pdf.js out of the main bundle
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const html2pdf = ((await import('html2pdf.js')) as any).default
 
-    y += rowH
-  })
-  y += 6
+  const html = `<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; }
+  @media print { @page { size: A4; margin: 0; } }
+</style>
+</head>
+<body>
+${buildPage1(data)}
+${buildPage2(data)}
+${buildPage3(data)}
+${buildPage4(data)}
+${buildPage5(data)}
+${buildPage6(data)}
+</body>
+</html>`
 
-  // Disclaimer
-  checkBreak(50)
-  doc.setFillColor(248, 248, 252)
-  doc.roundedRect(ML, y, CW, 46, 4, 4, 'F')
-  doc.setDrawColor(...NAVY)
-  doc.setLineWidth(0.8)
-  doc.roundedRect(ML, y, CW, 46, 4, 4, 'S')
-  doc.setLineWidth(0.2)
+  const container = document.createElement('div')
+  container.style.cssText = 'position:absolute;left:-9999px;top:0;width:210mm'
+  container.innerHTML = html
+  document.body.appendChild(container)
 
-  doc.setTextColor(...NAVY)
-  doc.setFontSize(10)
-  doc.setFont('LiberationSans', 'bold')
-  doc.text('Wichtiger Hinweis', ML + 6, y + 9)
-
-  doc.setTextColor(...INK)
-  doc.setFontSize(8.5)
-  doc.setFont('LiberationSans', 'normal')
-  const disclaimer =
-    'Diese Analyse wurde von WealthWise auf Basis deiner personlichen Angaben erstellt und dient ausschliesslich der Orientierung. Sie ersetzt keine professionelle Finanz- oder Vorsorgeberatung durch eine qualifizierte Fachperson (CFP, Vorsorgeberater).\n\n' +
-    'Alle Berechnungen sind Richtwerte auf Basis vereinfachter Annahmen. Anderungen der gesetzlichen Grundlagen, deiner personlichen Situation oder der Kapitalmarktentwicklung konnen die Ergebnisse wesentlich beeinflussen.\n\n' +
-    'Fur verbindliche Auskunfte wende dich an deine Pensionskasse, die zustandige Ausgleichskasse (SVA) oder einen zertifizierten Finanzplaner (fpvs.ch).\n\n' +
-    'Dieser Prototyp wurde im Rahmen einer Masterarbeit an der Fachhochschule Nordwestschweiz (FHNW), MAS Information Systems Management 2026, entwickelt und dient ausschliesslich zu Demonstrations- und Forschungszwecken.'
-  const dLines = doc.splitTextToSize(disclaimer, CW - 12)
-  doc.text(dLines, ML + 6, y + 17)
-  y += 66
-
-  // Footer branding bar
-  if (y + 16 < PAGE_H - 4) {
-    doc.setFillColor(...NAVY)
-    doc.rect(ML, y, CW, 14, 'F')
-    doc.setTextColor(...WHITE)
-    doc.setFontSize(9)
-    doc.setFont('LiberationSans', 'bold')
-    doc.text('WealthWise', ML + 4, y + 6)
-    doc.setFont('LiberationSans', 'normal')
-    doc.text('Digitale Vorsorgeplanung Schweiz', ML + 4, y + 11)
-    doc.setTextColor(160, 190, 220)
-    doc.text(dateStr, W - MR - 4, y + 6, { align: 'right' })
-    doc.text(`Analyse fur: ${names}`, W - MR - 4, y + 11, { align: 'right' })
+  try {
+    await html2pdf()
+      .set({
+        margin: 0,
+        filename: `WealthWise-Analyse-${(data.person1Name || 'Analyse').replace(/\s+/g, '-')}.pdf`,
+        image: { type: 'jpeg', quality: 0.97 },
+        html2canvas: { scale: 2, useCORS: true, logging: false, letterRendering: true },
+        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+        pagebreak: { mode: ['css', 'legacy'] },
+      })
+      .from(container)
+      .save()
+  } finally {
+    document.body.removeChild(container)
   }
-
-  doc.save(`WealthWise-Analyse-${(data.person1Name || 'Analyse').replace(/\s+/g, '-')}.pdf`)
 }
