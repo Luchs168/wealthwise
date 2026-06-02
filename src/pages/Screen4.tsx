@@ -1282,6 +1282,9 @@ export default function Screen4() {
       <div style={{ fontSize: 13, color: 'var(--ink-500)' }}>
         Optimistisch (5% Rendite) bis Neutral (3.5%) bis Pessimistisch (1%)
       </div>
+      <div style={{ marginTop: 8, padding: '8px 10px', background: 'var(--navy-50)', border: '1px solid var(--navy-100)', borderRadius: 7, fontSize: 11.5, color: 'var(--ink-500)', lineHeight: 1.5 }}>
+        ℹ Die verwendeten Rendite-Annahmen liegen bewusst am unteren Rand professioneller Planungsbandbreiten (Quelle: IfFP-Richtwerte / ZHAW Vorsorgesystem Schweiz 2025).
+      </div>
     </div>
   )
 })()}
@@ -1822,6 +1825,11 @@ export default function Screen4() {
               </div>
             )
           })()}
+          {newEvtFromAge >= 58 && newEvtPensum <= 50 && (
+            <div style={{ marginTop: 8, padding: '10px 14px', background: '#eff6ff', border: '1px solid #bae6fd', borderRadius: 8, fontSize: 12, color: '#1e40af', lineHeight: 1.6 }}>
+              ℹ <strong>Art. 33a BVG – Weiterversicherung bisheriger Lohn:</strong> Falls dein PK-Reglement es vorsieht, kannst du bei einer Lohnreduktion ab 58 Jahren (max. 50% Reduktion) die Vorsorge auf dem bisherigen Lohn weiterführen. Du übernimmst dabei den Arbeitgeberanteil. Erkundige dich bei deiner PK.
+            </div>
+          )}
         </>)}
 
         <button
@@ -2665,6 +2673,59 @@ export default function Screen4() {
   </div>
 </section>
 )}
+
+{/* Steuern: Staffelung Kapitalbezüge */}
+{(() => {
+  const totalPKCapital = (p1.pkBezugsart === 'kapital' || p1.pkBezugsart === 'mix')
+    ? Math.round((p1.pkCapital || 0) * (p1.pkBezugsart === 'kapital' ? 1 : (p1.pkKapitalanteil || 50) / 100)) : 0
+  const total3a = p1.balance3a || 0
+  const totalCapital = totalPKCapital + total3a
+  if (totalCapital < 50000) return null
+  // Simplified tax estimate: all in one year vs. staggered
+  const taxOneYear = calculateCapitalWithdrawalTax(totalCapital, canton, taxStatus).totalTax
+  const taxStaggered = totalPKCapital > 0 && total3a > 0
+    ? calculateCapitalWithdrawalTax(totalPKCapital, canton, taxStatus).totalTax +
+      calculateCapitalWithdrawalTax(total3a, canton, taxStatus).totalTax
+    : taxOneYear
+  const saving = taxOneYear - taxStaggered
+  return (
+    <div style={{ marginTop: 16, padding: '14px 16px', background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 12 }}>
+      <div style={{ fontSize: 14, fontWeight: 600, color: '#14532d', marginBottom: 10 }}>
+        Steuern: Staffelung der Kapitalbezüge
+      </div>
+      <div style={{ fontSize: 12.5, color: '#15803d', marginBottom: 10, lineHeight: 1.6 }}>
+        Bezüge in verschiedenen Steuerjahren verteilen senkt die Steuerbelastung deutlich.
+        {hasPartner && ' Achtung: Bezüge beider Ehepartner im gleichen Jahr werden zusammengezählt!'}
+      </div>
+      {saving > 0 ? (
+        <>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 10 }}>
+            <div style={{ padding: '10px 12px', background: '#fff', border: '1px solid #fecaca', borderRadius: 8, textAlign: 'center' }}>
+              <div style={{ fontSize: 11, color: 'var(--ink-500)', marginBottom: 4 }}>Alles im gleichen Jahr</div>
+              <div style={{ fontSize: 16, fontWeight: 700, color: '#dc2626' }}>CHF {fmtCHF(taxOneYear)}</div>
+              <div style={{ fontSize: 11, color: 'var(--ink-400)' }}>Steuer</div>
+            </div>
+            <div style={{ padding: '10px 12px', background: '#fff', border: '1px solid #bbf7d0', borderRadius: 8, textAlign: 'center' }}>
+              <div style={{ fontSize: 11, color: 'var(--ink-500)', marginBottom: 4 }}>Gestaffelt (PK / 3a getrennt)</div>
+              <div style={{ fontSize: 16, fontWeight: 700, color: '#16a34a' }}>CHF {fmtCHF(taxStaggered)}</div>
+              <div style={{ fontSize: 11, color: 'var(--ink-400)' }}>Steuer</div>
+            </div>
+          </div>
+          <div style={{ padding: '8px 12px', background: '#dcfce7', borderRadius: 8, fontSize: 13, fontWeight: 600, color: '#14532d', textAlign: 'center' }}>
+            Ersparnis durch Staffelung: CHF {fmtCHF(saving)}
+          </div>
+          <div style={{ marginTop: 8, fontSize: 11.5, color: '#166534' }}>
+            Empfehlung: PK-Kapital und 3a-Konten in unterschiedlichen Steuerjahren beziehen. Bei mehreren 3a-Konten: je 1 Konto pro Jahr (mind. 1 Jahr Abstand).
+          </div>
+        </>
+      ) : (
+        <div style={{ fontSize: 12.5, color: 'var(--ink-500)' }}>
+          Bei deiner aktuellen Konfiguration bringt eine Staffelung keinen signifikanten Steuervorteil.
+        </div>
+      )}
+    </div>
+  )
+})()}
 
 {/* C: Frühpensionierung (nur wenn relevant) */}
 {ra1 < 65 && (

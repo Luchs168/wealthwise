@@ -767,6 +767,11 @@ export default function Screen2() {
                       ⚠ Der Vorbezug reduziert deine AHV-Rente dauerhaft und lebenslang. Alle 5 Varianten findest du in der Analyse (Schritt 4).
                     </div>
                   )}
+                  {bezugAge === 65 && retAge < 65 && (
+                    <div style={{ marginTop: 8, fontSize: 12.5, color: '#92400e', padding: '8px 12px', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 8 }}>
+                      ⚠ Hinweis: Ab 2027 gelten angepasste Kürzungssätze für den AHV-Vorbezug. Die hier verwendeten Sätze (6,8%/Jahr) basieren auf dem Stand 2026.
+                    </div>
+                  )}
                   {bezugAge > 65 && (
                     <div style={{ marginTop: 8, fontSize: 12.5, color: '#14532d', padding: '8px 12px', background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 8 }}>
                       ✓ Der Aufschub erhöht deine AHV-Rente dauerhaft. Je länger die Lebenserwartung, desto vorteilhafter.
@@ -823,10 +828,10 @@ export default function Screen2() {
             <div className="ahv-row ahv-total">
               <div>
                 <div className="ahv-row-label">{isPaar ? 'Haushalt total' : 'Deine AHV-Rente'}</div>
-                <div className="ahv-row-sub">inkl. 13. AHV-Rente (ab Dez. 2026)</div>
+                <div className="ahv-row-sub">inkl. 13. AHV-Rente (ab 2026) · Effektiv {Math.round(ahvCombinedMonthly * 13 / 12).toLocaleString('de-CH')}/Mt.</div>
               </div>
               <div style={{ textAlign: 'right' }}>
-                <div className="ahv-row-val">CHF {fmtCHF(ahvCombinedMonthly)}</div>
+                <div className="ahv-row-val">CHF {fmtCHF(ahvCombinedMonthly)}/Mt. + 13.</div>
                 <div className="ahv-row-sub" style={{ color: 'rgba(255,255,255,.6)' }}>
                   CHF {fmtCHF(ahvCombinedMonthly * 13)} / Jahr
                 </div>
@@ -836,6 +841,32 @@ export default function Screen2() {
           <div style={{ marginTop: 8, fontSize: 11.5, color: 'var(--ink-500)', padding: '6px 10px', background: 'var(--navy-50)', borderRadius: 6 }}>
             ⌀ CH-Vergleich (BSV 2024): Männer CHF 1'900/Mt. · Frauen CHF 1'750/Mt. · Ehepaar max. CHF 3'555/Mt. (inkl. 13.)
           </div>
+
+          {/* NE-Beiträge Hinweis: only when retirement < 65 */}
+          {(() => {
+            const retAge = activeTab === 1 ? (person1.retireAge || 65) : (person2.retireAge || 65)
+            if (retAge >= 65) return null
+            const isMarried = civilStatus === 'verheiratet' || civilStatus === 'partnerschaft'
+            const partnerWorking = isPaar && (activeTab === 1
+              ? (p2.income || 0) >= 9700
+              : (p1.income || 0) >= 9700)
+            const exempt = isMarried && partnerWorking
+            if (exempt) return (
+              <div style={{ marginTop: 8, padding: '8px 10px', background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 8, fontSize: 12, color: '#14532d' }}>
+                ✓ Als verheiratete/r Frühpensionierte/r bist du von den AHV-Nichterwerbstätigenbeiträgen befreit, weil dein Partner erwerbstätig ist.
+              </div>
+            )
+            // Rough estimate of NE-Beiträge
+            const pensionMonthly = ahvCombinedMonthly
+            const neBeitragEstimate = Math.max(530, Math.min(26200, Math.round(pensionMonthly * 12 * 20 * 0.0025)))
+            return (
+              <div style={{ marginTop: 8, padding: '10px 12px', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 8, fontSize: 12.5, color: '#92400e', lineHeight: 1.6 }}>
+                <div style={{ fontWeight: 600, marginBottom: 2 }}>AHV-Nichterwerbstätigenbeiträge bis 65</div>
+                Als Frühpensionierte/r (Pension mit {retAge}) zahlst du bis 65 AHV-Beiträge als Nichterwerbstätige/r.
+                Grobe Schätzung: ca. <strong>CHF {fmtCHF(neBeitragEstimate)}/Jahr</strong> (abhängig von Rente und Vermögen). Diese Kosten sind in der Analyse (Schritt 4) berücksichtigt.
+              </div>
+            )
+          })()}
 
           <button
             className="link-toggle"
@@ -1733,6 +1764,53 @@ export default function Screen2() {
                         )
                       })()}
                     </div>
+
+                    {/* PK-Einkauf planen: Bis Alter + Sperrfrist-Check */}
+                    {einkaufspotenzial > 0 && (() => {
+                      const pBase = activeTab === 1 ? person1 : person2
+                      const retireAge = pBase.retireAge || 65
+                      const defaultBisAlter = Math.max(58, retireAge - 3)
+                      const bisAlter = cur.pkEinkaufBisAlter ?? defaultBisAlter
+                      const sperrfristAlter = bisAlter + 3
+                      const capitalWithdrawal = cur.pkBezugsart === 'kapital' || cur.pkBezugsart === 'mix'
+                      return (
+                        <div style={{ marginTop: 8, padding: '10px 14px', background: 'var(--navy-50)', border: '1px solid var(--navy-100)', borderRadius: 8 }}>
+                          <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--navy-800)', marginBottom: 8 }}>
+                            PK-Einkauf Planung
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
+                            <label style={{ fontSize: 12.5, color: 'var(--ink-700)', whiteSpace: 'nowrap' }}>
+                              Letzter geplanter Einkauf bis Alter:
+                            </label>
+                            <input
+                              type="number"
+                              min={58} max={retireAge}
+                              value={bisAlter as number}
+                              onChange={e => updatePerson(activeTab, { pkEinkaufBisAlter: parseInt(e.target.value) || defaultBisAlter })}
+                              style={{ width: 70, padding: '4px 8px', border: '1px solid var(--navy-200)', borderRadius: 6, fontSize: 13 }}
+                            />
+                            <span style={{ fontSize: 11.5, color: 'var(--ink-500)' }}>
+                              (Standard: {defaultBisAlter}, = Pension − 3)
+                            </span>
+                          </div>
+                          {capitalWithdrawal ? (
+                            sperrfristAlter > retireAge ? (
+                              <div style={{ padding: '8px 10px', background: '#fef2f2', border: '2px solid #fca5a5', borderRadius: 7, fontSize: 12.5, color: '#7f1d1d' }}>
+                                ⚠ <strong>Sperrfrist-Problem:</strong> Letzter Einkauf Alter {bisAlter as number} → Sperrfrist bis Alter {sperrfristAlter}. Bei Pension mit {retireAge} ist kein Kapitalbezug möglich! Verschiebe den letzten Einkauf auf Alter {retireAge - 3} oder wähle 100% Rentenbezug.
+                              </div>
+                            ) : (
+                              <div style={{ padding: '6px 10px', background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 7, fontSize: 12, color: '#14532d' }}>
+                                ✓ Sperrfrist eingehalten (letzter Einkauf Alter {bisAlter as number}, Pension Alter {retireAge} ≥ {sperrfristAlter})
+                              </div>
+                            )
+                          ) : (
+                            <div style={{ fontSize: 11.5, color: 'var(--ink-400)' }}>
+                              Bei 100% Rentenbezug gilt keine Kapitalbezugs-Sperrfrist.
+                            </div>
+                          )}
+                        </div>
+                      )
+                    })()}
 
                     {/* PK-Einkauf in letzten 3 Jahren */}
                     <div>

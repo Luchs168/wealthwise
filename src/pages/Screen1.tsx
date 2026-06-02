@@ -730,7 +730,7 @@ export default function Screen1() {
           </div>
 
           <div style={{ marginBottom: 14, fontSize: 14, color: 'var(--ink-700)', fontWeight: 500 }}>
-            Haben Sie Kinder?
+            Hast du Kinder?
           </div>
 
           <div className="child-radio-row">
@@ -861,7 +861,7 @@ export default function Screen1() {
             <h2 className="block-title">
               <span className="block-num">E</span>Pensionierungswunsch
             </h2>
-            <span className="block-hint">AHV-Referenzalter liegt bei 65 Jahren.</span>
+            <span className="block-hint">AHV-Referenzalter 65 · BVG frühestens ab 58</span>
           </div>
 
           <div className="slider-grid" style={!hasPartner ? { gridTemplateColumns: '1fr' } : undefined}>
@@ -938,7 +938,7 @@ interface SliderProps {
 }
 
 function RetireSlider({ name, dob, value, onChange }: SliderProps) {
-  const min = 55, max = 70
+  const min = 58, max = 70
   const pct = ((value - min) / (max - min)) * 100
   const age = calcAge(dob)
   const remain = age !== null ? Math.max(0, value - age) : null
@@ -972,7 +972,7 @@ function RetireSlider({ name, dob, value, onChange }: SliderProps) {
           style={{ '--val': `${pct}%` } as React.CSSProperties}
         />
         <div className="range-marks">
-          {[55, 60, 65, 68, 70].map((m) => (
+          {[58, 60, 63, 65, 70].map((m) => (
             <span
               key={m}
               className={m === value ? 'mark-hit' : ''}
@@ -983,14 +983,24 @@ function RetireSlider({ name, dob, value, onChange }: SliderProps) {
           ))}
         </div>
       </div>
-      {value < 62 && (
+      {value >= 58 && value <= 62 && (
         <div style={{ marginTop: 8, padding: '8px 10px', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, fontSize: 12, color: '#991b1b' }}>
-          ⚠ Frühpensionierung vor 62: Erhebliche AHV-Kürzung (max. 13.6%), langer Überbrückungszeitraum bis AHV-Alter. Genug freies Kapital für die Bridging-Phase nötig.
+          ⚠ Eine Pensionierung vor 63 muss im PK-Reglement vorgesehen sein. Prüfe dies bei deiner PK. Erhebliche AHV-Kürzung und langer Überbrückungszeitraum bis AHV-Alter.
         </div>
       )}
-      {value >= 62 && value < 65 && (
+      {(value === 63 || value === 64) && (
         <div style={{ marginTop: 8, padding: '8px 10px', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 8, fontSize: 12, color: '#92400e' }}>
-          ℹ Frühpensionierung vor 65: PK-Leistungen werden gekürzt und die AHV muss überbrückt werden. Details in der Analyse.
+          ℹ Frühpensionierung gemäss BVG möglich. AHV-Vorbezug ab 63 möglich (dauerhafter Abzug {value === 63 ? '13,6%' : '6,8%'}). Details in der Analyse.
+        </div>
+      )}
+      {value === 65 && (
+        <div style={{ marginTop: 8, padding: '8px 10px', background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 8, fontSize: 12, color: '#14532d' }}>
+          ✓ Ordentliche Pensionierung (Referenzalter 65).
+        </div>
+      )}
+      {value >= 66 && (
+        <div style={{ marginTop: 8, padding: '8px 10px', background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 8, fontSize: 12, color: '#1e40af' }}>
+          ℹ Aufschub möglich. AHV-Aufschub bringt +{(value - 65) === 1 ? '5,2' : (value - 65) === 2 ? '10,6' : (value - 65) === 3 ? '16,3' : (value - 65) === 4 ? '22,4' : '31,3'}% Zuschlag. PK-Weiterversicherung muss im Reglement vorgesehen sein.
         </div>
       )}
     </div>

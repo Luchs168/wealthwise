@@ -180,16 +180,20 @@ function buildAhvHousehold(
 
   const m1 = plafon.monthly1
   const m2 = plafon.monthly2
+  // 13th AHV-Rente is NOT subject to Ehepaar-Plafonierung (AHV-Reform 21)
+  // yearlyInkl13 = (plafonierte Rente × 12) + (volle Rente × 1)
+  const r1PrePlafonierung = r1.monthlyRente
+  const r2PrePlafonierung = r2Monthly  // saved before plafonierung was applied
 
-  if (r2Result) r2Result = { monthlyRente: m2, yearlyRente: m2 * 12, yearlyInkl13: m2 * 13, avgIncomeUsed: r2Income }
+  if (r2Result) r2Result = { monthlyRente: m2, yearlyRente: m2 * 12, yearlyInkl13: m2 * 12 + r2PrePlafonierung, avgIncomeUsed: r2Income }
 
   const combinedMonthly = m1 + m2
   return {
-    person1: { monthlyRente: m1, yearlyRente: m1 * 12, yearlyInkl13: m1 * 13, avgIncomeUsed: avgIncome1 },
+    person1: { monthlyRente: m1, yearlyRente: m1 * 12, yearlyInkl13: m1 * 12 + r1PrePlafonierung, avgIncomeUsed: avgIncome1 },
     person2: r2Result,
     combinedMonthly,
     combinedYearly: combinedMonthly * 12,
-    combinedYearlyInkl13: combinedMonthly * 13,
+    combinedYearlyInkl13: m1 * 12 + r1PrePlafonierung + (m2 > 0 ? m2 * 12 + r2PrePlafonierung : 0),
     plafonReduction: plafon.plafonReduction,
   }
 }
@@ -218,6 +222,17 @@ export interface CashflowRow {
   wealthWertschriften: number // equity / wertschriften component
   wealthGebunden: number     // 3a balance (tracked separately, 0 after retirement)
   wealthImmobilien: number   // property net equity (not in wealthEndOfYear)
+}
+
+// NE-Beiträge: AHV contributions for non-employed (early retirees before 65)
+// Bemessungsgrundlage = Renteneinkommen × 20 + Vermögen, rounded to next CHF 50'000
+// Source: ZHAW Vorsorgesystem Schweiz 2025, S. 9
+function calculateNEBeitrag(pensionYearly: number, wealth: number): number {
+  const basis = pensionYearly * 20 + Math.max(0, wealth)
+  const step = Math.floor(basis / 50000)
+  if (step < 7) return 530   // below CHF 350'000 → minimum
+  if (basis >= 8950000) return 26500  // maximum
+  return Math.min(26500, Math.max(530, Math.round(530 + (step - 6) * 106)))
 }
 
 export function calculateYearlyCashflow(data: CashflowInput): CashflowRow[] {
@@ -542,6 +557,19 @@ export function calculateYearlyCashflow(data: CashflowInput): CashflowRow[] {
     if (p1Retired) pkRenteIncome += pk1Monthly * 12
     if (p2raw && p2RetiredSimple) pkRenteIncome += pk2Monthly * 12
 
+    // AHV-Nichterwerbstätigenbeiträge for early retirees (before 65)
+    // Exemption: married AND partner still working with income ≥ CHF 9'700/year
+    let neBeitragCost = 0
+    if (p1Retired && age < 65) {
+      const isMarried = civilStatus === 'verheiratet' || civilStatus === 'partnerschaft'
+      const partnerWorking = !!(p2raw && !p2RetiredSimple && (p2raw.grossIncome || 0) >= 9700)
+      const exempt = isMarried && partnerWorking
+      if (!exempt) {
+        const pensionYearly = ahvIncome + pkRenteIncome
+        neBeitragCost = calculateNEBeitrag(pensionYearly, Math.max(0, wealth))
+      }
+    }
+
     // K3+K4: Kapitalbezüge zusammenfassen um Steuerprogression zu minimieren
     // Verheiratete mit gleichem Pensionierungsjahr: alle Kapitalien gemeinsam besteuern (Zusammenveranlagung)
     const isJointRetirement = isRetirementYearP1 && isRetirementYearP2 &&
@@ -603,7 +631,7 @@ export function calculateYearlyCashflow(data: CashflowInput): CashflowRow[] {
     const kkAnnualSurcharge = Math.round(kkBasePP * kkPersons * kkSurchargeFactor)
 
     const totalRenten = ahvIncome + pkRenteIncome
-    const totalExpThisYear = inflatedExpenses + kkAnnualSurcharge + mortgageCostsThisYear
+    const totalExpThisYear = inflatedExpenses + kkAnnualSurcharge + mortgageCostsThisYear + neBeitragCost
 
     if (p1Retired || p2RetiredSimple) {
       const gap = totalExpThisYear - totalRenten
