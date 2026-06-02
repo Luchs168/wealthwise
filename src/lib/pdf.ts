@@ -1,5 +1,6 @@
 import jsPDF from 'jspdf'
 import type { ProAnalysisResult } from './cashflow'
+import { LIBERATION_SANS_REGULAR, LIBERATION_SANS_BOLD } from './pdfFonts'
 
 export interface PdfData {
   person1Name: string
@@ -98,6 +99,12 @@ function fmtCHF(n: number): string {
 
 export async function exportPDF(data: PdfData): Promise<void> {
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' })
+
+  // Register LiberationSans (full Latin/Unicode incl. German umlauts)
+  doc.addFileToVFS('LiberationSans-Regular.ttf', LIBERATION_SANS_REGULAR)
+  doc.addFileToVFS('LiberationSans-Bold.ttf', LIBERATION_SANS_BOLD)
+  doc.addFont('LiberationSans-Regular.ttf', 'LiberationSans', 'normal')
+  doc.addFont('LiberationSans-Bold.ttf', 'LiberationSans', 'bold')
   const { analysis } = data
 
   const verdictColor = analysis.verdict === 'green' ? GREEN : analysis.verdict === 'yellow' ? AMBER : RED
@@ -126,9 +133,9 @@ export async function exportPDF(data: PdfData): Promise<void> {
     doc.rect(0, 12, W, 2, 'F')
     doc.setTextColor(...WHITE)
     doc.setFontSize(8)
-    doc.setFont('helvetica', 'bold')
+    doc.setFont('LiberationSans', 'bold')
     doc.text('WealthWise', ML, 8)
-    doc.setFont('helvetica', 'normal')
+    doc.setFont('LiberationSans', 'normal')
     doc.text('Personliche Vorsorgeanalyse', ML + 22, 8)
     doc.setTextColor(160, 190, 220)
     doc.text(names, W / 2, 8, { align: 'center' })
@@ -152,12 +159,12 @@ export async function exportPDF(data: PdfData): Promise<void> {
     doc.rect(ML, y, CW, barH, 'F')
     doc.setTextColor(...WHITE)
     doc.setFontSize(13)
-    doc.setFont('helvetica', 'bold')
+    doc.setFont('LiberationSans', 'bold')
     doc.text(title, ML + 4, y + 7.5)
     y += barH + 5
     if (subtitle) {
       doc.setFontSize(9)
-      doc.setFont('helvetica', 'normal')
+      doc.setFont('LiberationSans', 'normal')
       doc.setTextColor(...INK5)
       doc.text(subtitle, ML, y)
       y += 6
@@ -169,7 +176,7 @@ export async function exportPDF(data: PdfData): Promise<void> {
     doc.roundedRect(ML, y, CW, 8, 2, 2, 'F')
     doc.setTextColor(...WHITE)
     doc.setFontSize(10)
-    doc.setFont('helvetica', 'bold')
+    doc.setFont('LiberationSans', 'bold')
     doc.text(title, ML + 4, y + 5.5)
     y += 12
   }
@@ -179,7 +186,7 @@ export async function exportPDF(data: PdfData): Promise<void> {
     doc.setFillColor(...rowBg)
     doc.rect(ML, y - 5, CW, 8, 'F')
     doc.setFontSize(10)
-    doc.setFont('helvetica', bold ? 'bold' : 'normal')
+    doc.setFont('LiberationSans', bold ? 'bold' : 'normal')
     doc.setTextColor(...(highlight ?? INK))
     doc.text(label, ML + 2, y)
     doc.text(value, W - MR, y, { align: 'right' })
@@ -199,15 +206,15 @@ export async function exportPDF(data: PdfData): Promise<void> {
     doc.rect(x + 8, yy, w - 16, 1.5, 'F')
     doc.setTextColor(...INK5)
     doc.setFontSize(7.5)
-    doc.setFont('helvetica', 'normal')
+    doc.setFont('LiberationSans', 'normal')
     doc.text(label, x + w / 2, yy + 10, { align: 'center' })
     doc.setTextColor(...color)
     doc.setFontSize(13)
-    doc.setFont('helvetica', 'bold')
+    doc.setFont('LiberationSans', 'bold')
     doc.text(value, x + w / 2, yy + 20, { align: 'center' })
     doc.setTextColor(...INK5)
     doc.setFontSize(7)
-    doc.setFont('helvetica', 'normal')
+    doc.setFont('LiberationSans', 'normal')
     const subLines = doc.splitTextToSize(sub, w - 6)
     doc.text(subLines, x + w / 2, yy + 27, { align: 'center' })
   }
@@ -224,9 +231,9 @@ export async function exportPDF(data: PdfData): Promise<void> {
   doc.rect(0, 14, W, 2, 'F')
   doc.setTextColor(...WHITE)
   doc.setFontSize(9)
-  doc.setFont('helvetica', 'bold')
+  doc.setFont('LiberationSans', 'bold')
   doc.text('WealthWise', ML, 9)
-  doc.setFont('helvetica', 'normal')
+  doc.setFont('LiberationSans', 'normal')
   doc.setTextColor(160, 200, 240)
   doc.text('Digitale Vorsorgeplanung Schweiz', ML + 26, 9)
   doc.text(dateStr, W - MR, 9, { align: 'right' })
@@ -235,13 +242,13 @@ export async function exportPDF(data: PdfData): Promise<void> {
   // Title
   doc.setTextColor(...NAVY)
   doc.setFontSize(20)
-  doc.setFont('helvetica', 'bold')
+  doc.setFont('LiberationSans', 'bold')
   doc.text('Personliche Vorsorgeanalyse', ML, y)
   y += 10
 
   // Name
   doc.setFontSize(13)
-  doc.setFont('helvetica', 'normal')
+  doc.setFont('LiberationSans', 'normal')
   doc.setTextColor(...INK)
   doc.text(names, ML, y)
   y += 7
@@ -268,10 +275,10 @@ export async function exportPDF(data: PdfData): Promise<void> {
   doc.roundedRect(ML, y, CW, 14, 4, 4, 'F')
   doc.setTextColor(255, 255, 255)
   doc.setFontSize(11)
-  doc.setFont('helvetica', 'bold')
+  doc.setFont('LiberationSans', 'bold')
   doc.text(verdictLabel, ML + 6, y + 9)
   doc.setFontSize(9)
-  doc.setFont('helvetica', 'normal')
+  doc.setFont('LiberationSans', 'normal')
   doc.text(`Score ${analysis.sustainabilityScore}/100`, W - MR - 6, y + 5, { align: 'right' })
   const surplusSign = surplus >= 0 ? '+' : ''
   doc.text(`Monatlich: ${surplusSign}CHF ${fmtCHF(surplus)}/Mt.`, W - MR - 6, y + 11, { align: 'right' })
@@ -291,11 +298,11 @@ export async function exportPDF(data: PdfData): Promise<void> {
     doc.roundedRect(cx, y, chipW, 13, 2, 2, 'F')
     doc.setTextColor(...INK5)
     doc.setFontSize(7)
-    doc.setFont('helvetica', 'normal')
+    doc.setFont('LiberationSans', 'normal')
     doc.text(label, cx + chipW / 2, y + 5, { align: 'center' })
     doc.setTextColor(...NAVY)
     doc.setFontSize(8.5)
-    doc.setFont('helvetica', 'bold')
+    doc.setFont('LiberationSans', 'bold')
     doc.text(value, cx + chipW / 2, y + 10.5, { align: 'center' })
   })
   y += 18
@@ -338,11 +345,11 @@ export async function exportPDF(data: PdfData): Promise<void> {
   doc.rect(ML, y - 4, CW, 16, 'F')
   doc.setTextColor(...INK)
   doc.setFontSize(10)
-  doc.setFont('helvetica', 'normal')
+  doc.setFont('LiberationSans', 'normal')
   doc.text('AHV (1. Saule, inkl. 13. Monatsrente)', ML + 3, y)
   doc.text(`CHF ${fmtCHF(ahvMonthlyInkl13)}/Mt.`, W - MR - 3, y, { align: 'right' })
   doc.setFontSize(7.5)
-  doc.setFont('helvetica', 'normal')
+  doc.setFont('LiberationSans', 'normal')
   doc.setTextColor(...INK5)
   doc.text(
     `Basisrente: CHF ${fmtCHF(analysis.ahv.combinedMonthly)}/Mt. + 13. Rente: CHF ${fmtCHF(Math.round(analysis.ahv.combinedMonthly / 12))}/Mt.`,
@@ -355,7 +362,7 @@ export async function exportPDF(data: PdfData): Promise<void> {
   doc.rect(ML, y - 4, CW, 10, 'F')
   doc.setTextColor(...INK)
   doc.setFontSize(10)
-  doc.setFont('helvetica', 'normal')
+  doc.setFont('LiberationSans', 'normal')
   doc.text('Pensionskasse (2. Saule)', ML + 3, y)
   doc.text(`CHF ${fmtCHF(pkMonthlyDisplay)}/Mt.`, W - MR - 3, y, { align: 'right' })
   y += 10
@@ -366,11 +373,11 @@ export async function exportPDF(data: PdfData): Promise<void> {
   doc.rect(ML, y - 4, CW, 16, 'F')
   doc.setTextColor(...WHITE)
   doc.setFontSize(10)
-  doc.setFont('helvetica', 'bold')
+  doc.setFont('LiberationSans', 'bold')
   doc.text('Total Renteneinnahmen', ML + 3, y)
   doc.text(`CHF ${fmtCHF(effectiveTotalMonthly)}/Mt.`, W - MR - 3, y, { align: 'right' })
   doc.setFontSize(7.5)
-  doc.setFont('helvetica', 'normal')
+  doc.setFont('LiberationSans', 'normal')
   doc.setTextColor(180, 210, 255)
   doc.text(`${pct}% des monatlichen Bedarfs`, ML + 3, y + 6)
   y += 16
@@ -380,7 +387,7 @@ export async function exportPDF(data: PdfData): Promise<void> {
   doc.rect(ML, y - 4, CW, 10, 'F')
   doc.setTextColor(...INK)
   doc.setFontSize(10)
-  doc.setFont('helvetica', 'normal')
+  doc.setFont('LiberationSans', 'normal')
   doc.text('Monatliches Budget', ML + 3, y)
   doc.text(`-CHF ${fmtCHF(data.monthlyBudget)}/Mt.`, W - MR - 3, y, { align: 'right' })
   y += 10
@@ -391,7 +398,7 @@ export async function exportPDF(data: PdfData): Promise<void> {
     doc.rect(ML, y - 4, CW, 10, 'F')
     doc.setTextColor(...INK)
     doc.setFontSize(10)
-    doc.setFont('helvetica', 'normal')
+    doc.setFont('LiberationSans', 'normal')
     doc.text('Einkommenssteuer (geschatzt)', ML + 3, y)
     doc.setTextColor(...RED)
     doc.text(`-CHF ${fmtCHF(data.retirementTaxMonthly)}/Mt.`, W - MR - 3, y, { align: 'right' })
@@ -406,7 +413,7 @@ export async function exportPDF(data: PdfData): Promise<void> {
   doc.roundedRect(ML, y, CW, 12, 3, 3, 'F')
   doc.setTextColor(...(surplus >= 0 ? GREEN : RED))
   doc.setFontSize(11)
-  doc.setFont('helvetica', 'bold')
+  doc.setFont('LiberationSans', 'bold')
   doc.text(surplus >= 0 ? 'Monatlicher Uberschuss (n. St.)' : 'Monatliche Vorsorgelucke (n. St.)', ML + 4, y + 8)
   doc.text(`${surplus >= 0 ? '+' : ''}CHF ${fmtCHF(surplus)}/Mt.`, W - MR - 4, y + 8, { align: 'right' })
   y += 16
@@ -447,7 +454,7 @@ export async function exportPDF(data: PdfData): Promise<void> {
 
     // Title
     doc.setFontSize(8.5)
-    doc.setFont('helvetica', 'bold')
+    doc.setFont('LiberationSans', 'bold')
     doc.setTextColor(...NAVY)
     doc.text('Vermogensverlauf: 3 Szenarien im Vergleich', plotX, plotY - 2)
 
@@ -471,7 +478,7 @@ export async function exportPDF(data: PdfData): Promise<void> {
       const lv = val >= 1_000_000 ? `${Math.round(val / 100_000) / 10}M` : val >= 1_000 ? `${Math.round(val / 1_000)}k` : `${val}`
       doc.setTextColor(...INK5)
       doc.setFontSize(6)
-      doc.setFont('helvetica', 'normal')
+      doc.setFont('LiberationSans', 'normal')
       doc.text(lv, plotX - 1, gy + 2, { align: 'right' })
     }
 
@@ -488,7 +495,7 @@ export async function exportPDF(data: PdfData): Promise<void> {
       doc.line(ax, plotY, ax, plotY + plotH)
       doc.setTextColor(...INK5)
       doc.setFontSize(6)
-      doc.setFont('helvetica', 'normal')
+      doc.setFont('LiberationSans', 'normal')
       doc.text(`${a}`, ax, plotY + plotH + 5, { align: 'center' })
     }
 
@@ -527,7 +534,7 @@ export async function exportPDF(data: PdfData): Promise<void> {
       doc.rect(legX, legY - 3, 12, 2.5, 'F')
       doc.setTextColor(...INK)
       doc.setFontSize(7)
-      doc.setFont('helvetica', 'normal')
+      doc.setFont('LiberationSans', 'normal')
       doc.text(sc.label, legX + 14, legY - 0.5)
       // Show verdict
       const broke = sc.broke
@@ -542,7 +549,7 @@ export async function exportPDF(data: PdfData): Promise<void> {
   } else {
     doc.setTextColor(...INK5)
     doc.setFontSize(9)
-    doc.setFont('helvetica', 'italic')
+    doc.setFont('LiberationSans', 'italic')
     doc.text('Szenarien-Daten nicht verfugbar.', ML, y + 10)
     y += 20
   }
@@ -575,7 +582,7 @@ export async function exportPDF(data: PdfData): Promise<void> {
   doc.rect(ML, y, CW, 9, 'F')
   doc.setTextColor(...WHITE)
   doc.setFontSize(8)
-  doc.setFont('helvetica', 'bold')
+  doc.setFont('LiberationSans', 'bold')
   const scCols = [ML + 3, ML + 42, ML + 88, ML + 120, ML + 145, W - MR - 3]
   doc.text('Szenario', scCols[0], y + 6)
   doc.text('Rendite/Infl.', scCols[1], y + 6)
@@ -593,9 +600,9 @@ export async function exportPDF(data: PdfData): Promise<void> {
     doc.rect(ML, y, 3, 11, 'F')
     doc.setTextColor(...INK)
     doc.setFontSize(9)
-    doc.setFont('helvetica', 'bold')
+    doc.setFont('LiberationSans', 'bold')
     doc.text(sc.label, scCols[0] + 5, y + 7)
-    doc.setFont('helvetica', 'normal')
+    doc.setFont('LiberationSans', 'normal')
     doc.text(`${sc.rate}% / ${sc.inflation}%`, scCols[1], y + 7)
 
     // Scenario-specific wealth at age 80 and 90
@@ -644,7 +651,7 @@ export async function exportPDF(data: PdfData): Promise<void> {
       doc.setFillColor(...bg)
       doc.rect(ML, y - 5, CW, 8, 'F')
       doc.setFontSize(9.5)
-      doc.setFont('helvetica', 'normal')
+      doc.setFont('LiberationSans', 'normal')
       doc.setTextColor(...INK)
       doc.text(label, ML + 3, y)
       doc.text(`CHF ${fmt(val)}`, W - MR - 3, y, { align: 'right' })
@@ -656,7 +663,7 @@ export async function exportPDF(data: PdfData): Promise<void> {
     // Note about projection
     if (breakdownRows.length > 0) {
       doc.setFontSize(7.5)
-      doc.setFont('helvetica', 'italic')
+      doc.setFont('LiberationSans', 'italic')
       doc.setTextColor(...INK5)
       doc.text('(inkl. Projektion bis Pensionierungsalter)', ML + 3, y + 3)
       y += 8
@@ -668,7 +675,7 @@ export async function exportPDF(data: PdfData): Promise<void> {
     doc.rect(ML, y - 4, CW, 12, 'F')
     doc.setTextColor(...WHITE)
     doc.setFontSize(10)
-    doc.setFont('helvetica', 'bold')
+    doc.setFont('LiberationSans', 'bold')
     doc.text('Total Vermogen bei Pensionierung', ML + 3, y + 2)
     doc.text(`CHF ${fmt(wb.total)}`, W - MR - 3, y + 2, { align: 'right' })
     y += 16
@@ -696,7 +703,7 @@ export async function exportPDF(data: PdfData): Promise<void> {
         doc.setTextColor(...INK)
       }
       doc.setFontSize(10)
-      doc.setFont('helvetica', isTotal ? 'bold' : 'normal')
+      doc.setFont('LiberationSans', isTotal ? 'bold' : 'normal')
       doc.text(r[0], ML + 3, y)
       doc.text(r[1], W - MR - 3, y, { align: 'right' })
       y += 10
@@ -726,7 +733,7 @@ export async function exportPDF(data: PdfData): Promise<void> {
       doc.setFillColor(...bg)
       doc.rect(ML, y - 4, CW, 10, 'F')
       doc.setFontSize(9.5)
-      doc.setFont('helvetica', 'normal')
+      doc.setFont('LiberationSans', 'normal')
       doc.setTextColor(...INK)
       doc.text(r[0], ML + 3, y)
       doc.text(r[1], W - MR - 3, y, { align: 'right' })
@@ -739,7 +746,7 @@ export async function exportPDF(data: PdfData): Promise<void> {
     doc.setFillColor(255, 249, 230)
     doc.roundedRect(ML, y, CW, 14, 3, 3, 'F')
     doc.setFontSize(8)
-    doc.setFont('helvetica', 'normal')
+    doc.setFont('LiberationSans', 'normal')
     doc.setTextColor(100, 60, 0)
     const fpNote = `Hinweis: Fruhpensionierung erfordert genugendes Privatvermogen zur Uberbruckung. PK-Rente wird fruher ausgezahlt (ggf. mit Kurzung). AHV-Beitrage als Nichterwerbstatige weiter entrichten.`
     const fpLines = doc.splitTextToSize(fpNote, CW - 8)
@@ -802,7 +809,7 @@ export async function exportPDF(data: PdfData): Promise<void> {
   if (p3Rows.length === 0) {
     doc.setTextColor(...INK5)
     doc.setFontSize(9)
-    doc.setFont('helvetica', 'italic')
+    doc.setFont('LiberationSans', 'italic')
     doc.text('Keine privaten Vorsorgewerte erfasst.', ML + 3, y)
     y += 8
   } else {
@@ -817,11 +824,11 @@ export async function exportPDF(data: PdfData): Promise<void> {
   doc.rect(ML, y - 4, CW, 16, 'F')
   doc.setTextColor(...WHITE)
   doc.setFontSize(10)
-  doc.setFont('helvetica', 'bold')
+  doc.setFont('LiberationSans', 'bold')
   doc.text('Total monatliches Renteneinkommen', ML + 3, y)
   doc.text(`CHF ${fmtCHF(effectiveTotalMonthly)}/Mt.`, W - MR - 3, y, { align: 'right' })
   doc.setFontSize(7.5)
-  doc.setFont('helvetica', 'normal')
+  doc.setFont('LiberationSans', 'normal')
   doc.setTextColor(210, 225, 255)
   doc.text(`Pensionierungsalter ${data.retirementAge1} Jahre - AHV inkl. 13. Rente + PK`, ML + 3, y + 6)
   y += 20
@@ -839,7 +846,7 @@ export async function exportPDF(data: PdfData): Promise<void> {
     doc.setFillColor(...bg0)
     doc.rect(ML, y - 4, CW, 10, 'F')
     doc.setFontSize(9.5)
-    doc.setFont('helvetica', 'normal')
+    doc.setFont('LiberationSans', 'normal')
     doc.setTextColor(...INK)
     doc.text('Einkommenssteuer im Ruhestand (geschatzt)', ML + 3, y)
     doc.setTextColor(...RED)
@@ -861,7 +868,7 @@ export async function exportPDF(data: PdfData): Promise<void> {
       y += 4
 
       doc.setFontSize(9)
-      doc.setFont('helvetica', 'bold')
+      doc.setFont('LiberationSans', 'bold')
       doc.setTextColor(...NAVY)
       doc.text('PK-Bezugsvarianten: Steuervergleich', ML + 2, y)
       y += 6
@@ -871,7 +878,7 @@ export async function exportPDF(data: PdfData): Promise<void> {
       doc.rect(ML, y, CW, 8, 'F')
       doc.setTextColor(...WHITE)
       doc.setFontSize(8)
-      doc.setFont('helvetica', 'bold')
+      doc.setFont('LiberationSans', 'bold')
       const pkVCols = [ML + 3, ML + 55, ML + 105, W - MR - 3]
       doc.text('Variante', pkVCols[0], y + 5.5)
       doc.text('Einmalige Steuer', pkVCols[1], y + 5.5)
@@ -890,7 +897,7 @@ export async function exportPDF(data: PdfData): Promise<void> {
         doc.setFillColor(...rowBg)
         doc.rect(ML, y, CW, 9, 'F')
         doc.setFontSize(9)
-        doc.setFont('helvetica', 'normal')
+        doc.setFont('LiberationSans', 'normal')
         doc.setTextColor(...INK)
         doc.text(r.label, pkVCols[0], y + 6)
         doc.text(r.oneTime > 0 ? `CHF ${fmt(r.oneTime)}` : '-', pkVCols[1], y + 6)
@@ -907,7 +914,7 @@ export async function exportPDF(data: PdfData): Promise<void> {
       checkBreak(30)
       y += 2
       doc.setFontSize(9)
-      doc.setFont('helvetica', 'bold')
+      doc.setFont('LiberationSans', 'bold')
       doc.setTextColor(...NAVY)
       doc.text('Saule 3a: Staffelbezug Steueroptimierung', ML + 2, y)
       y += 6
@@ -923,7 +930,7 @@ export async function exportPDF(data: PdfData): Promise<void> {
         doc.setFillColor(...rowBg)
         doc.rect(ML, y - 4, CW, 9, 'F')
         doc.setFontSize(9)
-        doc.setFont('helvetica', i === 2 ? 'bold' : 'normal')
+        doc.setFont('LiberationSans', i === 2 ? 'bold' : 'normal')
         doc.setTextColor(i === 2 ? GREEN[0] : INK[0], i === 2 ? GREEN[1] : INK[1], i === 2 ? GREEN[2] : INK[2])
         doc.text(r[0], ML + 3, y)
         doc.text(r[1], W - MR - 3, y, { align: 'right' })
@@ -938,7 +945,7 @@ export async function exportPDF(data: PdfData): Promise<void> {
       checkBreak(40)
       y += 2
       doc.setFontSize(9)
-      doc.setFont('helvetica', 'bold')
+      doc.setFont('LiberationSans', 'bold')
       doc.setTextColor(...NAVY)
       doc.text('PK-Einkauf: Steuerersparnis', ML + 2, y)
       y += 6
@@ -957,7 +964,7 @@ export async function exportPDF(data: PdfData): Promise<void> {
         doc.setFillColor(...rowBg)
         doc.rect(ML, y - 4, CW, 9, 'F')
         doc.setFontSize(9)
-        doc.setFont('helvetica', i === 3 ? 'bold' : 'normal')
+        doc.setFont('LiberationSans', i === 3 ? 'bold' : 'normal')
         doc.setTextColor(i === 3 ? GREEN[0] : INK[0], i === 3 ? GREEN[1] : INK[1], i === 3 ? GREEN[2] : INK[2])
         doc.text(r[0], ML + 3, y)
         doc.text(r[1], W - MR - 3, y, { align: 'right' })
@@ -1017,17 +1024,17 @@ export async function exportPDF(data: PdfData): Promise<void> {
     doc.setLineWidth(0.2)
 
     doc.setFontSize(8)
-    doc.setFont('helvetica', 'bold')
+    doc.setFont('LiberationSans', 'bold')
     doc.setTextColor(...NAVY2)
     doc.text(topic, ML + 4, y + 7)
 
     doc.setFontSize(10)
-    doc.setFont('helvetica', 'bold')
+    doc.setFont('LiberationSans', 'bold')
     doc.setTextColor(...NAVY)
     doc.text(choice, ML + 4, y + 14)
 
     doc.setFontSize(8)
-    doc.setFont('helvetica', 'normal')
+    doc.setFont('LiberationSans', 'normal')
     doc.setTextColor(...INK5)
     const impactLines: string[] = doc.splitTextToSize(impact, CW - 80)
     doc.text(impactLines, W - MR - 4, y + 10, { align: 'right' })
@@ -1082,17 +1089,17 @@ export async function exportPDF(data: PdfData): Promise<void> {
     doc.setFillColor(...pColor)
     doc.setTextColor(...WHITE)
     doc.setFontSize(7)
-    doc.setFont('helvetica', 'bold')
+    doc.setFont('LiberationSans', 'bold')
     doc.roundedRect(ML + 6, y + 3, pBadgeW, 5.5, 1.5, 1.5, 'F')
     doc.text(pLabel, ML + 6 + pBadgeW / 2, y + 7.2, { align: 'center' })
 
     doc.setTextColor(...INK)
     doc.setFontSize(9.5)
-    doc.setFont('helvetica', 'bold')
+    doc.setFont('LiberationSans', 'bold')
     doc.text(titleLines, ML + 6, y + 12)
 
     doc.setFontSize(8)
-    doc.setFont('helvetica', 'normal')
+    doc.setFont('LiberationSans', 'normal')
     doc.setTextColor(...INK5)
     doc.text(shownDetail, ML + 6, y + 12 + titleLines.length * 5)
 
@@ -1135,18 +1142,18 @@ export async function exportPDF(data: PdfData): Promise<void> {
   assumptions.forEach((a, i) => {
     checkBreak(10)
     doc.setFontSize(9)
-    doc.setFont('helvetica', 'normal')
+    doc.setFont('LiberationSans', 'normal')
     const valueLines: string[] = doc.splitTextToSize(a[1], aValueW)
     const rowH = Math.max(9, valueLines.length * 5 + 4)
 
     doc.setFillColor(...(i % 2 === 0 ? INK1 : ([255, 255, 255] as [number, number, number])))
     doc.rect(ML, y - 5, CW, rowH, 'F')
 
-    doc.setFont('helvetica', 'bold')
+    doc.setFont('LiberationSans', 'bold')
     doc.setTextColor(...NAVY)
     doc.text(a[0], ML + 2, y)
 
-    doc.setFont('helvetica', 'normal')
+    doc.setFont('LiberationSans', 'normal')
     doc.setTextColor(...INK)
     doc.text(valueLines, ML + aLabelW, y)
 
@@ -1165,12 +1172,12 @@ export async function exportPDF(data: PdfData): Promise<void> {
 
   doc.setTextColor(...NAVY)
   doc.setFontSize(10)
-  doc.setFont('helvetica', 'bold')
+  doc.setFont('LiberationSans', 'bold')
   doc.text('Wichtiger Hinweis', ML + 6, y + 9)
 
   doc.setTextColor(...INK)
   doc.setFontSize(8.5)
-  doc.setFont('helvetica', 'normal')
+  doc.setFont('LiberationSans', 'normal')
   const disclaimer =
     'Diese Analyse wurde von WealthWise auf Basis deiner personlichen Angaben erstellt und dient ausschliesslich der Orientierung. Sie ersetzt keine professionelle Finanz- oder Vorsorgeberatung durch eine qualifizierte Fachperson (CFP, Vorsorgeberater).\n\n' +
     'Alle Berechnungen sind Richtwerte auf Basis vereinfachter Annahmen. Anderungen der gesetzlichen Grundlagen, deiner personlichen Situation oder der Kapitalmarktentwicklung konnen die Ergebnisse wesentlich beeinflussen.\n\n' +
@@ -1186,9 +1193,9 @@ export async function exportPDF(data: PdfData): Promise<void> {
     doc.rect(ML, y, CW, 14, 'F')
     doc.setTextColor(...WHITE)
     doc.setFontSize(9)
-    doc.setFont('helvetica', 'bold')
+    doc.setFont('LiberationSans', 'bold')
     doc.text('WealthWise', ML + 4, y + 6)
-    doc.setFont('helvetica', 'normal')
+    doc.setFont('LiberationSans', 'normal')
     doc.text('Digitale Vorsorgeplanung Schweiz', ML + 4, y + 11)
     doc.setTextColor(160, 190, 220)
     doc.text(dateStr, W - MR - 4, y + 6, { align: 'right' })
