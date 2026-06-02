@@ -84,9 +84,9 @@ export default function Datenschutz() {
         <div style={{ background: 'var(--navy-50)', border: '1px solid var(--navy-200)', borderRadius: 14, padding: '20px 24px', margin: '0 0 32px', display: 'flex', gap: 16, alignItems: 'flex-start' }}>
           <div style={{ width: 36, height: 36, borderRadius: 10, background: 'var(--navy-800)', display: 'grid', placeItems: 'center', color: 'white', fontSize: 18, flexShrink: 0 }}>🔒</div>
           <div>
-            <div style={{ fontFamily: 'var(--font-display)', fontWeight: 600, fontSize: 16, color: 'var(--navy-900)', marginBottom: 6 }}>Minimale Datenübertragung – deine Eingaben werden lokal gespeichert</div>
+            <div style={{ fontFamily: 'var(--font-display)', fontWeight: 600, fontSize: 16, color: 'var(--navy-900)', marginBottom: 6 }}>Deine Eingaben bleiben lokal in deinem Browser gespeichert</div>
             <div style={{ fontSize: 15, color: 'var(--navy-800)', lineHeight: 1.6 }}>
-              WealthWise speichert deine Daten ausschliesslich lokal in deinem Browser (localStorage). Nur für Steuerberechnungen und PLZ-Abfragen werden <strong>anonymisierte</strong> Daten an Drittdienste übermittelt. Es werden keine Namen, AHV-Nummern oder vollständigen Profile an Server gesendet.
+              Für Steuerberechnungen, PLZ-Abfragen und den Chat-Assistenten werden <strong>anonymisierte</strong> Daten an Drittdienste übermittelt (siehe Details unten). Es werden keine Namen oder AHV-Nummern gesendet.
             </div>
           </div>
         </div>
@@ -105,7 +105,7 @@ export default function Datenschutz() {
             <dd style={{ margin: '0 0 16px', color: 'var(--ink-900)', fontSize: 16 }}>Masterarbeit MAS Information Systems Management, FHNW 2026</dd>
             <dt style={{ fontFamily: 'var(--font-mono)', fontSize: 11, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--ink-500)', marginBottom: 4 }}>Kontakt</dt>
             <dd style={{ margin: 0, color: 'var(--ink-900)', fontSize: 16 }}>
-              <a href="mailto:linus_thalmann@hotmail.com" style={{ color: 'var(--navy-700)' }}>linus_thalmann@hotmail.com</a>
+              <a href="mailto:info@wealthwise.ch" style={{ color: 'var(--navy-700)' }}>info@wealthwise.ch</a>
             </dd>
           </dl>
         </div>
@@ -137,14 +137,6 @@ export default function Datenschutz() {
         <p style={{ color: 'var(--ink-700)', margin: '0 0 14px', lineHeight: 1.7 }}>
           Falls du einen PDF-Ausweis oder ein Foto hochlädst, wird dieses <strong>ausschliesslich lokal in deinem Browser</strong> verarbeitet. Das Dokument wird nicht an Server übertragen, nicht gespeichert und nach der Extraktion der Zahlenwerte sofort verworfen. Deine AHV-Nummer und Arbeitgeber-Angaben werden nicht gespeichert.
         </p>
-
-        {/* Chatbot */}
-        <h3 style={{ fontFamily: 'var(--font-display)', fontWeight: 600, fontSize: 18, color: 'var(--navy-900)', margin: '28px 0 10px' }}>
-          Hilfe-Assistent (Anthropic Claude)
-        </h3>
-        <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 12, padding: '16px 20px', margin: '0 0 14px', color: '#78350f', fontSize: 15 }}>
-          <b style={{ color: '#92400e' }}>Externe Übertragung bei Nutzung des Assistenten:</b> Wenn du den Chat-Assistenten verwendest, werden deine Fragen sowie anonymisierte Finanzdaten (Einkommen, Vermögen, Alter, Kanton – <strong>keine</strong> Namen, AHV-Nummern oder vollständigen Identitätsmerkmale) an <strong>Anthropic (USA)</strong> übermittelt, um personalisierte Antworten zu generieren. Anthropic speichert diese Daten gemäss eigener Datenschutzrichtlinie nicht dauerhaft für Trainingszwecke. Die Übermittlung erfolgt verschlüsselt (HTTPS). Die Nutzung des Assistenten ist freiwillig.
-        </div>
 
         {/* Section 3 */}
         <h2 style={{ fontFamily: 'var(--font-display)', fontWeight: 600, fontSize: 22, letterSpacing: '-.01em', color: 'var(--navy-900)', margin: '40px 0 12px' }}>
@@ -197,7 +189,7 @@ export default function Datenschutz() {
         </p>
         <p style={{ color: 'var(--ink-700)', margin: '0 0 14px', lineHeight: 1.7 }}>
           Bei Fragen zum Datenschutz erreichst du uns unter:{' '}
-          <a href="mailto:linus_thalmann@hotmail.com" style={{ color: 'var(--navy-700)' }}>linus_thalmann@hotmail.com</a>
+          <a href="mailto:info@wealthwise.ch" style={{ color: 'var(--navy-700)' }}>info@wealthwise.ch</a>
         </p>
 
         {/* Section 7 */}
@@ -223,7 +215,7 @@ export default function Datenschutz() {
           <div style={{ display: 'flex', gap: 22 }}>
             <Link to="/impressum" style={{ color: 'rgba(255,255,255,.65)', textDecoration: 'none', fontSize: 14 }}>Impressum</Link>
             <Link to="/datenschutz" style={{ color: 'rgba(255,255,255,.65)', textDecoration: 'none', fontSize: 14 }}>Datenschutz</Link>
-            <a href="mailto:linus_thalmann@hotmail.com" style={{ color: 'rgba(255,255,255,.65)', textDecoration: 'none', fontSize: 14 }}>Kontakt</a>
+            <a href="mailto:info@wealthwise.ch" style={{ color: 'rgba(255,255,255,.65)', textDecoration: 'none', fontSize: 14 }}>Kontakt</a>
           </div>
           <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, letterSpacing: '.04em', color: 'rgba(255,255,255,.5)' }}>
             © 2026 WealthWise · Forschungsprototyp FHNW 🇨🇭
