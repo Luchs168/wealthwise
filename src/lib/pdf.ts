@@ -1,6 +1,5 @@
 import jsPDF from 'jspdf'
 import type { ProAnalysisResult } from './cashflow'
-import { LIBERATION_SANS_REGULAR, LIBERATION_SANS_BOLD } from './pdfFonts'
 
 export interface PdfData {
   person1Name: string
@@ -97,14 +96,33 @@ function fmtCHF(n: number): string {
   return fmt(n)
 }
 
-export async function exportPDF(data: PdfData): Promise<void> {
-  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' })
+async function loadFontAsBase64(url: string): Promise<string> {
+  const resp = await fetch(url)
+  const buffer = await resp.arrayBuffer()
+  const bytes = new Uint8Array(buffer)
+  // Chunk conversion to avoid stack overflow on large fonts
+  let binary = ''
+  const chunk = 8192
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...Array.from(bytes.subarray(i, i + chunk)))
+  }
+  return btoa(binary)
+}
 
-  // Register LiberationSans (full Latin/Unicode incl. German umlauts)
-  doc.addFileToVFS('LiberationSans-Regular.ttf', LIBERATION_SANS_REGULAR)
-  doc.addFileToVFS('LiberationSans-Bold.ttf', LIBERATION_SANS_BOLD)
+export async function exportPDF(data: PdfData): Promise<void> {
+  // Load and register LiberationSans — full Latin/Unicode (ä ö ü Ä Ö Ü é è à ß)
+  const [regularB64, boldB64] = await Promise.all([
+    loadFontAsBase64('/fonts/LiberationSans-Regular.ttf'),
+    loadFontAsBase64('/fonts/LiberationSans-Bold.ttf'),
+  ])
+
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' })
+  doc.addFileToVFS('LiberationSans-Regular.ttf', regularB64)
+  doc.addFileToVFS('LiberationSans-Bold.ttf', boldB64)
   doc.addFont('LiberationSans-Regular.ttf', 'LiberationSans', 'normal')
   doc.addFont('LiberationSans-Bold.ttf', 'LiberationSans', 'bold')
+  doc.setFont('LiberationSans', 'normal')
+
   const { analysis } = data
 
   const verdictColor = analysis.verdict === 'green' ? GREEN : analysis.verdict === 'yellow' ? AMBER : RED
