@@ -269,15 +269,27 @@ export default function ChatPanel({ currentStep }: Props) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ messages: history, systemPrompt }),
       })
+      const responseText = await res.text()
       if (!res.ok) {
-        const errText = await res.text()
-        console.error('[Chat] HTTP error', res.status, errText)
-        throw new Error(`HTTP ${res.status}: ${errText}`)
+        console.error('[Chat] HTTP error', res.status, responseText)
+        let errorMsg = 'Entschuldigung, der Assistent ist momentan nicht verfügbar.'
+        try {
+          const errData = JSON.parse(responseText)
+          if (errData.error === 'API key not configured on server') {
+            errorMsg = 'Der Assistent ist noch nicht konfiguriert. Bitte wende dich an den Administrator (API-Key fehlt).'
+          }
+        } catch { /* ignore */ }
+        throw new Error(`HTTP ${res.status}: ${responseText}`)
       }
-      const data = await res.json()
+      let data: { content?: Array<{ text: string }>; error?: unknown }
+      try {
+        data = JSON.parse(responseText)
+      } catch {
+        throw new Error('Ungültige Antwort vom Server')
+      }
       if (data.error) {
         console.error('[Chat] API error', data.error)
-        throw new Error(typeof data.error === 'string' ? data.error : data.error.message || 'API error')
+        throw new Error(typeof data.error === 'string' ? data.error : 'API-Fehler')
       }
       const reply: string = data.content?.[0]?.text ?? 'Entschuldigung, ich konnte keine Antwort generieren.'
       setMessages(m => [...m, { role: 'assistant', content: reply, type: 'answer', ts: Date.now() }])
