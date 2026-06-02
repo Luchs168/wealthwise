@@ -13,6 +13,7 @@
     "@fontsource/jetbrains-mono": "^5.2.8",
     "@tesseract.js-data/deu": "^1.0.0",
     "heic2any": "^0.0.4",
+    "html2pdf.js": "^0.14.0",
     "jspdf": "^2.5.2",
     "pdfjs-dist": "^5.7.284",
     "react": "^18.3.1",
