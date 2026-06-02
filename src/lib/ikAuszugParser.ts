@@ -9,7 +9,7 @@
  * Fallback: parseFormatA / parseFormatB regex strategies
  */
 
-import { AHV_AUFWERTUNGSFAKTOREN_2025 } from '../constants/swissVorsorge2025'
+import { AHV_AUFWERTUNGSFAKTOREN_2025, AHV_RENTEN_2025 } from '../constants/swissVorsorge2025'
 import { extractDocumentText, parseSwissNumRobust } from './documentProcessor'
 
 export interface IKEntry {
@@ -184,8 +184,8 @@ function applyRevaluation(entries: IKEntry[]): number[] {
   })
 }
 
-const MDJ_MIN = 15120
-const MDJ_MAX = 90720
+const MDJ_MIN = AHV_RENTEN_2025.MDJ_MIN
+const MDJ_MAX = AHV_RENTEN_2025.MDJ_MAX
 
 // ── Public API ─────────────────────────────────────────────────────────────────
 

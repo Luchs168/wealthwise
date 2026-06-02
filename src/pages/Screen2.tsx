@@ -88,20 +88,20 @@ function MdjInput({ income, ahvAvgIncome, retireAge, autoY, gaps, onUpdate, onTo
       </div>
       {effectiveMdj >= 90720 ? (
         <div style={{ marginTop: 6, fontSize: 11.5, color: '#15803d' }}>
-          ✓ Über dem AHV-Maximum (CHF 90'720) → Maximale Rente CHF 2'520/Mt.
+          ✓ Über dem AHV-Maximum (CHF 90'720) → Maximale Rente CHF 2'730/Mt. (inkl. 13. AHV-Rente)
         </div>
       ) : effectiveMdj > 0 ? (
         <div style={{ marginTop: 6, fontSize: 11.5, color: 'var(--ink-500)' }}>
-          → Geschätzte AHV-Rente: <strong>CHF {fmtCHF(renteMdj.monthlyRente)}/Mt.</strong>
+          → Geschätzte AHV-Rente: <strong>CHF {fmtCHF(Math.round(renteMdj.monthlyRente * 13 / 12))}/Mt.</strong> <span style={{ color: 'var(--ink-400)' }}>(inkl. 13. AHV-Rente)</span>
         </div>
       ) : null}
       {mdjDiffers && (
         <div style={{ marginTop: 8, fontSize: 12, color: 'var(--ink-600)', lineHeight: 1.6 }}>
           <span style={{ color: 'var(--ink-400)' }}>Rente bei Ø CHF {fmtCHF(income)}: </span>
-          <strong>CHF {fmtCHF(renteAtIncome.monthlyRente)}/Mt.</strong>
+          <strong>CHF {fmtCHF(Math.round(renteAtIncome.monthlyRente * 13 / 12))}/Mt.</strong>
           <span style={{ margin: '0 6px', color: 'var(--ink-300)' }}>→</span>
           <span style={{ color: 'var(--ink-400)' }}>Rente bei Ø CHF {fmtCHF(Math.min(ahvAvgIncome!, 90720))}: </span>
-          <strong style={{ color: renteMdj.monthlyRente < renteAtIncome.monthlyRente ? '#dc2626' : '#16a34a' }}>CHF {fmtCHF(renteMdj.monthlyRente)}/Mt.</strong>
+          <strong style={{ color: renteMdj.monthlyRente < renteAtIncome.monthlyRente ? '#dc2626' : '#16a34a' }}>CHF {fmtCHF(Math.round(renteMdj.monthlyRente * 13 / 12))}/Mt.</strong>
         </div>
       )}
       <details style={{ marginTop: 8 }}>
@@ -794,8 +794,8 @@ export default function Screen2() {
                 </div>
               </div>
               <div style={{ textAlign: 'right' }}>
-                <div className="ahv-row-val">CHF {fmtCHF(plafonierung.monthly1 > 0 && isPaar ? plafonierung.monthly1 : ahvResult1.monthlyRente)}</div>
-                <div className="ahv-row-sub">CHF {fmtCHF(ahvResult1.monthlyRente * 13)} / Jahr inkl. 13.</div>
+                <div className="ahv-row-val">CHF {fmtCHF(Math.round(((isPaar ? plafonierung.monthly1 : ahvResult1.monthlyRente) * 12 + ahvResult1.monthlyRente) / 12))}/Mt.</div>
+                <div className="ahv-row-sub">CHF {fmtCHF(((isPaar ? plafonierung.monthly1 : ahvResult1.monthlyRente) * 12 + ahvResult1.monthlyRente))} / Jahr inkl. 13. AHV-Rente</div>
               </div>
             </div>
             {isPaar && ahvResult2 && (
@@ -807,8 +807,8 @@ export default function Screen2() {
                   </div>
                 </div>
                 <div style={{ textAlign: 'right' }}>
-                  <div className="ahv-row-val">CHF {fmtCHF(plafonierung.monthly2)}</div>
-                  <div className="ahv-row-sub">CHF {fmtCHF(ahvResult2.monthlyRente * 13)} / Jahr inkl. 13.</div>
+                  <div className="ahv-row-val">CHF {fmtCHF(Math.round((plafonierung.monthly2 * 12 + ahvResult2.monthlyRente) / 12))}/Mt.</div>
+                  <div className="ahv-row-sub">CHF {fmtCHF(plafonierung.monthly2 * 12 + ahvResult2.monthlyRente)} / Jahr inkl. 13. AHV-Rente</div>
                 </div>
               </div>
             )}
@@ -828,12 +828,12 @@ export default function Screen2() {
             <div className="ahv-row ahv-total">
               <div>
                 <div className="ahv-row-label">{isPaar ? 'Haushalt total' : 'Deine AHV-Rente'}</div>
-                <div className="ahv-row-sub">inkl. 13. AHV-Rente (ab 2026) · Effektiv {Math.round(ahvCombinedMonthly * 13 / 12).toLocaleString('de-CH')}/Mt.</div>
+                <div className="ahv-row-sub">inkl. 13. AHV-Rente (ab 2026) · Effektiv {Math.round((ahvCombinedMonthly * 12 + ahvResult1.monthlyRente + (ahvResult2?.monthlyRente ?? 0)) / 12).toLocaleString('de-CH')}/Mt.</div>
               </div>
               <div style={{ textAlign: 'right' }}>
-                <div className="ahv-row-val">CHF {fmtCHF(ahvCombinedMonthly)}/Mt. + 13.</div>
+                <div className="ahv-row-val">CHF {fmtCHF(Math.round((ahvCombinedMonthly * 12 + ahvResult1.monthlyRente + (ahvResult2?.monthlyRente ?? 0)) / 12))}/Mt. (inkl. 13.)</div>
                 <div className="ahv-row-sub" style={{ color: 'rgba(255,255,255,.6)' }}>
-                  CHF {fmtCHF(ahvCombinedMonthly * 13)} / Jahr
+                  CHF {fmtCHF(ahvCombinedMonthly * 12 + ahvResult1.monthlyRente + (ahvResult2?.monthlyRente ?? 0))} / Jahr
                 </div>
               </div>
             </div>
@@ -1576,6 +1576,11 @@ export default function Screen2() {
               label="Ich bin in einer Pensionskasse versichert"
             />
           </div>
+          {!cur.hasPK && cur.income > 0 && cur.income < CONSTANTS.BVG_EINTRITTSSCHWELLE && (
+            <div style={{ marginTop: 8, padding: '8px 12px', background: '#fef9c3', border: '1px solid #fde047', borderRadius: 8, fontSize: 12.5, color: '#713f12', lineHeight: 1.5 }}>
+              Dein Einkommen (CHF {fmtCHF(cur.income)}/Jahr) liegt unter der BVG-Eintrittsschwelle von CHF {fmtCHF(CONSTANTS.BVG_EINTRITTSSCHWELLE)}/Jahr. Es besteht kein BVG-Obligatorium.
+            </div>
+          )}
 
           {cur.hasPK && (() => {
             const proj = activeTab === 1 ? pkProj1 : pkProj2
@@ -2292,7 +2297,7 @@ export default function Screen2() {
                 </div>
               )}
               {cur.employmentStatus === 'selfEmployed' && !cur.hasPK && cur.yearly3a > 0 && (() => {
-                const maxAllowed = Math.min(Math.round(cur.income * 0.20), 36288)
+                const maxAllowed = Math.min(Math.round(cur.income * CONSTANTS.SAEULE_3A_PROZENT_OHNE_PK), CONSTANTS.PK_3A_MAX_WITHOUT_PK)
                 if (cur.yearly3a <= maxAllowed) return null
                 return (
                   <div style={{ marginTop: 10, padding: '10px 12px', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, fontSize: 12.5, color: '#991b1b' }}>

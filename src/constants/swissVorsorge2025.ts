@@ -66,6 +66,8 @@ export const AHV_RENTEN_2025 = {
   MAX_MONATSRENTE: 2520,           // CHF/Monat (= 30'240 CHF/Jahr)
   MIN_JAHRESRENTE: 15120,
   MAX_JAHRESRENTE: 30240,
+  /** 13. AHV-Rente (AHV-Reform 21, ab 2026): entspricht einer Monatsrente = 1/12 der Jahresrente */
+  DREIZEHNTE_RENTE_MAX_JAEHRLICH: 2520,   // Maximalwert = MAX_MONATSRENTE; individuelle 13. = je eigene Monatsrente
 
   /** Plafonierung Ehegatten: max. 150% der vollen Einzelrente (S. 11, 13) */
   PLAFOND_MONATLICH: 3780,         // CHF/Monat für Ehepaare (= 150% von 2'520)
@@ -652,6 +654,9 @@ export const AHV_AKTUELL = {
   REFERENCE_AGE:            AHV_RENTEN_2025.REFERENZALTER_MAENNER,     // 65
   CHILD_CREDIT_YEARLY:      AHV_RENTEN_2025.ERZIEHUNGSGUTSCHRIFT_JAEHRLICH, // 45360
   BEZUG_FACTORS:            AHV_BEZUG_FAKTOREN_2025,
+  THIRTEENTH_MAX_YEARLY: 2520,   // = MAX_MONTHLY; 13. Rente = individuelle Monatsrente, nicht plafon-relevant
+  NE_MIN_YEARLY: 530,
+  NE_MAX_YEARLY: 26500,
 } as const
 
 /**

@@ -1,3 +1,5 @@
+import { SAEULE_3A_2025 } from '../constants/swissVorsorge2025'
+
 /**
  * WealthWise – Swiss Income Tax Estimation Engine
  * All amounts in CHF. Results are approximations for financial planning purposes.
@@ -190,7 +192,7 @@ export function calculateDeductions(
   const ahvALV = Math.round(grossIncome * 0.064)       // AHV 5.3% + ALV 1.1%
   const coordinated = Math.max(0, grossIncome - 25725) // BVG Koordinationsabzug 2026
   const pkContribution = hasPK ? Math.round(coordinated * 0.085) : 0
-  const contribution3a = has3a ? Math.min(yearly3a, 7258) : 0
+  const contribution3a = has3a ? Math.min(yearly3a, SAEULE_3A_2025.MAX_BEITRAG_MIT_PK) : 0
   const berufsauslagen = Math.min(4000, Math.max(2000, Math.round(grossIncome * 0.03)))
   const versicherungsabzug = isMarried(status) ? 5600 : 2800
 
@@ -420,7 +422,7 @@ export function calculateThirdPillarSavings(
   marginalRate: number,
   hasPK: boolean,
 ): ThirdPillarSavings {
-  const maxContribution = hasPK ? 7258 : 36288
+  const maxContribution = hasPK ? SAEULE_3A_2025.MAX_BEITRAG_MIT_PK : SAEULE_3A_2025.MAX_BEITRAG_OHNE_PK
   const capped = Math.min(annualContribution, maxContribution)
   return {
     maxContribution,
