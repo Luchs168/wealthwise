@@ -35,11 +35,24 @@ export default function Datenschutz() {
           Angaben gemäss nDSG (Schweizer Datenschutzgesetz) und DSGVO-Richtlinien.
         </p>
 
+        {/* Forschungsprototyp-Disclaimer */}
+        <div style={{ background: '#fffbeb', border: '2px solid #f59e0b', borderRadius: 14, padding: '20px 24px', margin: '0 0 28px', display: 'flex', gap: 14, alignItems: 'flex-start' }}>
+          <div style={{ fontSize: 22, flexShrink: 0 }}>⚠️</div>
+          <div>
+            <div style={{ fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: 16, color: '#92400e', marginBottom: 6 }}>
+              Forschungsprototyp
+            </div>
+            <div style={{ fontSize: 14, color: '#78350f', lineHeight: 1.6 }}>
+              Dieser Service wurde im Rahmen einer Masterarbeit an der FHNW entwickelt und dient ausschliesslich zu Demonstrations- und Forschungszwecken. WealthWise bietet keine Finanzberatung und übernimmt keine Haftung für die Richtigkeit der Berechnungen.
+            </div>
+          </div>
+        </div>
+
         {/* Prominenter Lösch-Button */}
         <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 14, padding: '20px 24px', margin: '0 0 32px', display: 'flex', gap: 16, alignItems: 'flex-start', justifyContent: 'space-between', flexWrap: 'wrap' }}>
           <div>
-            <div style={{ fontFamily: 'var(--font-display)', fontWeight: 600, fontSize: 16, color: '#991b1b', marginBottom: 4 }}>Alle Ihre Daten löschen</div>
-            <div style={{ fontSize: 14, color: '#7f1d1d', lineHeight: 1.5 }}>Entfernt alle gespeicherten Eingaben aus Ihrem Browser-Speicher (localStorage).</div>
+            <div style={{ fontFamily: 'var(--font-display)', fontWeight: 600, fontSize: 16, color: '#991b1b', marginBottom: 4 }}>Alle deine Daten löschen</div>
+            <div style={{ fontSize: 14, color: '#7f1d1d', lineHeight: 1.5 }}>Entfernt alle gespeicherten Eingaben aus deinem Browser-Speicher (localStorage).</div>
           </div>
           {!showDeleteConfirm ? (
             <button
@@ -71,9 +84,9 @@ export default function Datenschutz() {
         <div style={{ background: 'var(--navy-50)', border: '1px solid var(--navy-200)', borderRadius: 14, padding: '20px 24px', margin: '0 0 32px', display: 'flex', gap: 16, alignItems: 'flex-start' }}>
           <div style={{ width: 36, height: 36, borderRadius: 10, background: 'var(--navy-800)', display: 'grid', placeItems: 'center', color: 'white', fontSize: 18, flexShrink: 0 }}>🔒</div>
           <div>
-            <div style={{ fontFamily: 'var(--font-display)', fontWeight: 600, fontSize: 16, color: 'var(--navy-900)', marginBottom: 6 }}>Keine Daten auf Servern – Verarbeitung nur in Ihrem Browser</div>
+            <div style={{ fontFamily: 'var(--font-display)', fontWeight: 600, fontSize: 16, color: 'var(--navy-900)', marginBottom: 6 }}>Minimale Datenübertragung – deine Eingaben werden lokal gespeichert</div>
             <div style={{ fontSize: 15, color: 'var(--navy-800)', lineHeight: 1.6 }}>
-              WealthWise überträgt <strong>keine</strong> persönlichen Daten an Server. Alle Berechnungen erfolgen lokal in Ihrem Browser. Ihre Eingaben werden im lokalen Browserspeicher (localStorage) Ihres Geräts gespeichert, damit Sie die Analyse unterbrechen und später fortsetzen können. Diese Daten bleiben auf Ihrem Gerät und verlassen es nicht.
+              WealthWise speichert deine Daten ausschliesslich lokal in deinem Browser (localStorage). Nur für Steuerberechnungen und PLZ-Abfragen werden <strong>anonymisierte</strong> Daten an Drittdienste übermittelt. Es werden keine Namen, AHV-Nummern oder vollständigen Profile an Server gesendet.
             </div>
           </div>
         </div>
@@ -84,13 +97,15 @@ export default function Datenschutz() {
         </h2>
         <div style={{ background: 'var(--surface)', border: '1px solid var(--ink-200)', borderRadius: 14, padding: '22px 24px', margin: '0 0 20px' }}>
           <dl style={{ margin: 0 }}>
-            <dt style={{ fontFamily: 'var(--font-mono)', fontSize: 11, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--ink-500)', marginBottom: 4 }}>Firma</dt>
-            <dd style={{ margin: '0 0 16px', color: 'var(--ink-900)', fontSize: 16 }}>WealthWise</dd>
-            <dt style={{ fontFamily: 'var(--font-mono)', fontSize: 11, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--ink-500)', marginBottom: 4 }}>Adresse</dt>
-            <dd style={{ margin: '0 0 16px', color: 'var(--ink-900)', fontSize: 16 }}>8808 Pfäffikon SZ · Schweiz</dd>
+            <dt style={{ fontFamily: 'var(--font-mono)', fontSize: 11, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--ink-500)', marginBottom: 4 }}>Projekt</dt>
+            <dd style={{ margin: '0 0 16px', color: 'var(--ink-900)', fontSize: 16 }}>WealthWise (Forschungsprototyp)</dd>
+            <dt style={{ fontFamily: 'var(--font-mono)', fontSize: 11, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--ink-500)', marginBottom: 4 }}>Verantwortlich</dt>
+            <dd style={{ margin: '0 0 16px', color: 'var(--ink-900)', fontSize: 16 }}>Linus Thalmann</dd>
+            <dt style={{ fontFamily: 'var(--font-mono)', fontSize: 11, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--ink-500)', marginBottom: 4 }}>Rahmen</dt>
+            <dd style={{ margin: '0 0 16px', color: 'var(--ink-900)', fontSize: 16 }}>Masterarbeit MAS Information Systems Management, FHNW 2026</dd>
             <dt style={{ fontFamily: 'var(--font-mono)', fontSize: 11, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--ink-500)', marginBottom: 4 }}>Kontakt</dt>
             <dd style={{ margin: 0, color: 'var(--ink-900)', fontSize: 16 }}>
-              <a href="mailto:info@wealthwise.ch" style={{ color: 'var(--navy-700)' }}>info@wealthwise.ch</a>
+              <a href="mailto:linus_thalmann@hotmail.com" style={{ color: 'var(--navy-700)' }}>linus_thalmann@hotmail.com</a>
             </dd>
           </dl>
         </div>
@@ -100,19 +115,19 @@ export default function Datenschutz() {
           2. Welche Daten werden verarbeitet
         </h2>
         <p style={{ color: 'var(--ink-700)', margin: '0 0 14px', lineHeight: 1.7 }}>
-          WealthWise verarbeitet ausschliesslich Daten, die Sie aktiv eingeben. Diese Daten verlassen Ihren Browser zu keinem Zeitpunkt und werden nicht an Server übertragen.
+          WealthWise verarbeitet ausschliesslich Daten, die du aktiv eingibst. Diese Daten werden lokal in deinem Browser gespeichert und nur in anonymisierter Form für Steuerberechnungen und PLZ-Abfragen übermittelt.
         </p>
         <ul style={{ paddingLeft: 22, color: 'var(--ink-700)', margin: '0 0 14px', lineHeight: 1.8 }}>
-          <li style={{ marginBottom: 6 }}>Persönliche Angaben (Alter, Wohnort, Zivilstand) – nur im Browser</li>
-          <li style={{ marginBottom: 6 }}>Einkommens- und Vermögensdaten – nur im Browser</li>
-          <li style={{ marginBottom: 6 }}>Vorsorgedaten (AHV, PK, 3a) – nur im Browser</li>
-          <li style={{ marginBottom: 6 }}>Ausgabenbudget – nur im Browser</li>
+          <li style={{ marginBottom: 6 }}>Persönliche Angaben (Alter, Wohnort, Zivilstand) – lokal + PLZ an openplzapi.org</li>
+          <li style={{ marginBottom: 6 }}>Einkommens- und Vermögensdaten – lokal + anonymisiert an ESTV-Steuerrechner</li>
+          <li style={{ marginBottom: 6 }}>Vorsorgedaten (AHV, PK, 3a) – nur lokal im Browser</li>
+          <li style={{ marginBottom: 6 }}>Ausgabenbudget – nur lokal im Browser</li>
         </ul>
         <p style={{ color: 'var(--ink-700)', margin: '0 0 14px', lineHeight: 1.7 }}>
-          Ihre Eingaben werden im lokalen Browserspeicher (localStorage) Ihres Geräts gespeichert, damit Sie den Fragebogen unterbrechen und später fortsetzen können. <strong>Diese Daten bleiben auf Ihrem Gerät gespeichert, bis Sie sie aktiv löschen.</strong> Sie verlassen Ihr Gerät nicht.
+          Deine Eingaben werden im lokalen Browserspeicher (localStorage) deines Geräts gespeichert, damit du den Fragebogen unterbrechen und später fortsetzen kannst. <strong>Diese Daten bleiben auf deinem Gerät gespeichert, bis du sie aktiv löschst.</strong>
         </p>
         <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 10, padding: '12px 16px', margin: '0 0 14px', fontSize: 13.5, color: '#78350f' }}>
-          <strong>Auf gemeinsam genutzten Geräten</strong> empfehlen wir, die Daten nach der Nutzung aktiv zu löschen: Nutzen Sie den Lösch-Button oben oder leeren Sie den Browser-Cache.
+          <strong>Auf gemeinsam genutzten Geräten</strong> empfehlen wir, die Daten nach der Nutzung aktiv zu löschen: Nutze den Lösch-Button oben oder leere den Browser-Cache.
         </div>
 
         {/* PK Upload */}
@@ -120,7 +135,7 @@ export default function Datenschutz() {
           Dokument-Upload (PK-Ausweis / IK-Auszug)
         </h3>
         <p style={{ color: 'var(--ink-700)', margin: '0 0 14px', lineHeight: 1.7 }}>
-          Falls Sie einen PDF-Ausweis oder ein Foto hochladen, wird dieses <strong>ausschliesslich lokal in Ihrem Browser</strong> verarbeitet. Das Dokument wird nicht an Server übertragen, nicht gespeichert und nach der Extraktion der Zahlenwerte sofort verworfen. Ihre AHV-Nummer und Arbeitgeber-Angaben werden nicht gespeichert.
+          Falls du einen PDF-Ausweis oder ein Foto hochlädst, wird dieses <strong>ausschliesslich lokal in deinem Browser</strong> verarbeitet. Das Dokument wird nicht an Server übertragen, nicht gespeichert und nach der Extraktion der Zahlenwerte sofort verworfen. Deine AHV-Nummer und Arbeitgeber-Angaben werden nicht gespeichert.
         </p>
 
         {/* Chatbot */}
@@ -128,7 +143,7 @@ export default function Datenschutz() {
           Hilfe-Assistent (Chatbot)
         </h3>
         <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 12, padding: '16px 20px', margin: '0 0 14px', color: '#14532d', fontSize: 15 }}>
-          <b style={{ color: '#15803d' }}>Keine externe Übertragung:</b> Der integrierte Hilfe-Assistent verwendet ausschliesslich vorprogrammierte Antworten. Es werden <strong>keine</strong> Daten an externe KI-Dienste (wie Anthropic, OpenAI oder andere) übermittelt. Die Antworten werden vollständig lokal in Ihrem Browser generiert.
+          <b style={{ color: '#15803d' }}>Keine externe Übertragung:</b> Der integrierte Hilfe-Assistent verwendet ausschliesslich vorprogrammierte Antworten. Es werden <strong>keine</strong> Daten an externe KI-Dienste (wie Anthropic, OpenAI oder andere) übermittelt. Die Antworten werden vollständig lokal in deinem Browser generiert.
         </div>
 
         {/* Section 3 */}
@@ -140,7 +155,14 @@ export default function Datenschutz() {
           Postleitzahlen-Verzeichnis (openplzapi.org)
         </h3>
         <p style={{ color: 'var(--ink-700)', margin: '0 0 14px', lineHeight: 1.7 }}>
-          Bei der Eingabe Ihrer Postleitzahl wird diese an den Dienst <strong>openplzapi.org</strong> übermittelt, um den Ortsnamen automatisch zu ergänzen. Dabei wird Ihre IP-Adresse an diesen Dienst übertragen. Es werden keine weiteren persönlichen Daten gesendet. Die Nutzung erfolgt ausschliesslich zur Verbesserung der Benutzerfreundlichkeit.
+          Bei der Eingabe deiner Postleitzahl wird diese an den Dienst <strong>openplzapi.org</strong> übermittelt, um den Ortsnamen automatisch zu ergänzen. Dabei wird deine IP-Adresse an diesen Dienst übertragen. Es werden keine weiteren persönlichen Daten gesendet. Die Nutzung erfolgt ausschliesslich zur Verbesserung der Benutzerfreundlichkeit.
+        </p>
+
+        <h3 style={{ fontFamily: 'var(--font-display)', fontWeight: 600, fontSize: 18, color: 'var(--navy-900)', margin: '20px 0 10px' }}>
+          Steuerberechnung (ESTV / swisstaxcalculator)
+        </h3>
+        <p style={{ color: 'var(--ink-700)', margin: '0 0 14px', lineHeight: 1.7 }}>
+          Für die Steuerberechnung werden anonymisierte Daten (Einkommen, Vermögen, Kanton, Gemeinde, Zivilstand, Alter, Konfession) an den Schweizer Steuerrechner übermittelt. Es werden <strong>keine Namen, Adressen oder AHV-Nummern</strong> übertragen. Die Daten dienen ausschliesslich der einmaligen Berechnung und werden nicht gespeichert.
         </p>
 
         {/* Section 4 */}
@@ -161,14 +183,14 @@ export default function Datenschutz() {
 
         {/* Section 6 */}
         <h2 style={{ fontFamily: 'var(--font-display)', fontWeight: 600, fontSize: 22, letterSpacing: '-.01em', color: 'var(--navy-900)', margin: '40px 0 12px' }}>
-          6. Ihre Rechte
+          6. Deine Rechte
         </h2>
         <p style={{ color: 'var(--ink-700)', margin: '0 0 14px', lineHeight: 1.7 }}>
-          Da WealthWise keine personenbezogenen Daten auf Servern speichert, gibt es keine Server-Daten, die gelöscht, auskunftspflichtig oder übertragbar wären. Sie haben die vollständige Kontrolle über Ihre Daten im Browser – nutzen Sie den Lösch-Button oben.
+          Da WealthWise keine personenbezogenen Daten dauerhaft auf Servern speichert, gibt es keine Server-Daten, die gelöscht, auskunftspflichtig oder übertragbar wären. Du hast die vollständige Kontrolle über deine Daten im Browser – nutze den Lösch-Button oben.
         </p>
         <p style={{ color: 'var(--ink-700)', margin: '0 0 14px', lineHeight: 1.7 }}>
-          Bei Fragen zum Datenschutz erreichen Sie uns unter:{' '}
-          <a href="mailto:info@wealthwise.ch" style={{ color: 'var(--navy-700)' }}>info@wealthwise.ch</a>
+          Bei Fragen zum Datenschutz erreichst du uns unter:{' '}
+          <a href="mailto:linus_thalmann@hotmail.com" style={{ color: 'var(--navy-700)' }}>linus_thalmann@hotmail.com</a>
         </p>
 
         {/* Section 7 */}
@@ -180,7 +202,7 @@ export default function Datenschutz() {
         </p>
 
         <p style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--ink-500)', marginTop: 48, paddingTop: 24, borderTop: '1px solid var(--ink-200)' }}>
-          Stand: 2026 · Version 1.1
+          Stand: 2026 · Version 1.2 · Masterarbeit MAS Information Systems Management, FHNW
         </p>
       </main>
 
@@ -194,10 +216,10 @@ export default function Datenschutz() {
           <div style={{ display: 'flex', gap: 22 }}>
             <Link to="/impressum" style={{ color: 'rgba(255,255,255,.65)', textDecoration: 'none', fontSize: 14 }}>Impressum</Link>
             <Link to="/datenschutz" style={{ color: 'rgba(255,255,255,.65)', textDecoration: 'none', fontSize: 14 }}>Datenschutz</Link>
-            <a href="mailto:info@wealthwise.ch" style={{ color: 'rgba(255,255,255,.65)', textDecoration: 'none', fontSize: 14 }}>Kontakt</a>
+            <a href="mailto:linus_thalmann@hotmail.com" style={{ color: 'rgba(255,255,255,.65)', textDecoration: 'none', fontSize: 14 }}>Kontakt</a>
           </div>
           <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, letterSpacing: '.04em', color: 'rgba(255,255,255,.5)' }}>
-            © 2026 WealthWise · Made in Switzerland 🇨🇭
+            © 2026 WealthWise · Forschungsprototyp FHNW 🇨🇭
           </span>
         </div>
       </footer>
