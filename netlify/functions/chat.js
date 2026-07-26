@@ -1,4 +1,4 @@
-exports.handler = async function (event) {
+export const handler = async function (event) {
   console.log('Function invoked');
   console.log('Method:', event.httpMethod);
   console.log('API Key exists:', !!process.env.ANTHROPIC_API_KEY);
