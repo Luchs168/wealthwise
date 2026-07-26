@@ -285,10 +285,12 @@ export default function ChatPanel({ currentStep }: Props) {
         return
       }
 
-      let data: { content?: Array<{ text: string }>; error?: unknown }
-      try { data = JSON.parse(responseText) } catch { throw new Error('Ungültige JSON-Antwort') }
-      if (data.error) throw new Error(String(data.error))
-      const reply: string = data.content?.[0]?.text ?? 'Keine Antwort erhalten.'
+     let data: { content?: Array<{ type: string; text?: string }>; stop_reason?: string; error?: unknown }
+try { data = JSON.parse(responseText) } catch { throw new Error('Ungültige JSON-Antwort') }
+if (data.error) throw new Error(String(data.error))
+const textBlock = data.content?.find(b => b.type === 'text' && b.text)
+if (!textBlock) console.warn('[Chat] no text block in response:', data)
+const reply: string = textBlock?.text ?? 'Keine Antwort erhalten.'
       setMessages(m => [...m, { role: 'assistant', content: reply, type: 'answer', ts: Date.now() }])
     } catch (err) {
       console.error('[Chat] exception:', err)
