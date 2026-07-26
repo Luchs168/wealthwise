@@ -80,7 +80,7 @@ export const handler = async function (event) {
       console.error('Anthropic error:', response.status, errorBody);
       // If model not found, retry with stable fallback
       if (response.status === 404 || (response.status === 400 && errorBody.includes('model'))) {
-        console.log('Retrying with fallback model claude-3-5-sonnet-20241022...');
+        console.log('Retrying with fallback model claude-haiku-4-5-20251001...');
         const retry = await fetch('https://api.anthropic.com/v1/messages', {
           method: 'POST',
           headers: {
