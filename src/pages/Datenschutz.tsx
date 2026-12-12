@@ -169,7 +169,10 @@ export default function Datenschutz() {
           4. Cookies und Tracking
         </h2>
         <p style={{ color: 'var(--ink-700)', margin: '0 0 14px', lineHeight: 1.7 }}>
-          WealthWise verwendet <strong>keine Tracking-Cookies und kein Analytics</strong>. Es werden ausschliesslich technisch notwendige Browser-APIs (localStorage) verwendet, die für die Funktionalität der Anwendung erforderlich sind.
+          WealthWise verwendet <strong>keine Cookies</strong>. Für die Funktionalität der Anwendung werden ausschliesslich technisch notwendige Browser-APIs (localStorage) verwendet.
+        </p>
+        <p style={{ color: 'var(--ink-700)', margin: '0 0 14px', lineHeight: 1.7 }}>
+          Um WealthWise zu verbessern, nutzen wir die cookielose Reichweitenmessung <strong>Umami</strong> (Umami Software, Inc., USA; Datenverarbeitung auf Servern in der EU). Erfasst werden nur aggregierte, anonyme Angaben: aufgerufene Seiten, Herkunftsseite, Land, Gerätetyp und Browser sowie einzelne Ereignisse wie das Exportieren des PDF. Es werden <strong>keine Cookies gesetzt, keine Nutzerprofile erstellt und keine Eingaben oder Finanzdaten</strong> übermittelt. Die IP-Adresse wird nicht gespeichert.
         </p>
 
         {/* Section 5 */}
@@ -201,7 +204,7 @@ export default function Datenschutz() {
         </p>
 
         <p style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--ink-500)', marginTop: 48, paddingTop: 24, borderTop: '1px solid var(--ink-200)' }}>
-          Stand: 2026 · Version 1.2 · Masterarbeit MAS Information Systems Management, FHNW
+          Stand: Dezember 2026 · Version 1.3 · Masterarbeit MAS Information Systems Management, FHNW
         </p>
       </main>
 
