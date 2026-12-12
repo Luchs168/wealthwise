@@ -3,6 +3,7 @@
 // are always correct — no TTF embedding needed.
 
 import type { ProAnalysisResult } from './cashflow'
+import { track } from './analytics'
 
 export interface PdfData {
   person1Name: string
@@ -711,6 +712,7 @@ export async function exportPDF(data: PdfData): Promise<void> {
   }
 
   pdf.save(filename)
+  track('pdf_export')
 
   window.scrollTo(savedScroll.x, savedScroll.y)
 }

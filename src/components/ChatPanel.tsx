@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { useStore } from '../store'
 import { calculateAHVPension } from '../utils/ahvCalculation'
+import { track } from '../lib/analytics'
 
 type StepKey = 'situation' | 'vorsorge' | 'ausgaben' | 'analyse'
 
@@ -254,6 +255,7 @@ export default function ChatPanel({ currentStep }: Props) {
     setMessages(m => [...m, userMsg])
     setInput('')
     setIsTyping(true)
+    track('chat_message')
 
     const systemPrompt = buildContext()
 
